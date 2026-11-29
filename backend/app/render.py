@@ -1,4 +1,4 @@
-"""Runs a renderer (Remotion via video/render.mjs, or Blender via blender/render.py) as a background job and tracks its progress."""
+"""Runs a renderer (Remotion via video/render.mjs, which also draws the slideshow, or Blender via blender/render.py) as a background job and tracks its progress."""
 
 import json
 import os
@@ -8,7 +8,7 @@ import threading
 from dataclasses import dataclass
 from pathlib import Path
 
-from app import jobs
+from app import jobs, pictures
 from app.models import AnalysisData, Lyrics, Project, RenderStatus, Storyboard, StylePlan
 
 VIDEO_DIR = Path(__file__).resolve().parents[2] / "video"
@@ -61,6 +61,16 @@ def build_props(
         "settings": project.settings.model_dump(),
         "audioSrc": f"{BACKEND_URL}/projects/{project.id}/audio",
     }
+
+
+def picture_props(project: Project, folder: Path) -> dict:
+    """Each picture by URL (Remotion's browser fetches it) and by file path (Blender reads it)."""
+
+    def ref(name: str) -> dict:
+        return {"src": f"{BACKEND_URL}/projects/{project.id}/pictures/{name}", "path": str(folder / pictures.FOLDER / name)}
+
+    have = project.pictures
+    return {"cover": ref(have.cover) if have.cover else None, "slides": [ref(n) for n in have.slides]}
 
 
 def find_blender() -> str | None:

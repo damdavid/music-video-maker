@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { accent, hexToHsl, hslToHex, mixPalettes, safePalette, shiftPalette } from "./color";
 import { mulberry32 } from "./rng";
 import { videoSize } from "./size";
-import { activeLineIndex, appearTimes, beatPhase, FADES, TITLE_CAP_S, titleWindow, beatPulse, fadeEnvelope, normalizeWord, sectionIndexAt, visibleLines, wordStates } from "./timing";
+import { activeLineIndex, appearTimes, beatPhase, closingWindow, FADES, TITLE_CAP_S, TITLE_CARD_S, titleWindow, beatPulse, fadeEnvelope, normalizeWord, sectionIndexAt, visibleLines, wordStates } from "./timing";
 
 const lyrics = {
   lines: [
@@ -249,5 +249,27 @@ describe("titleWindow", () => {
   it("takes the cap when there are no lyrics to wait for", () => {
     expect(titleWindow(null)).toBe(TITLE_CAP_S);
     expect(titleWindow({ lines: [] })).toBe(TITLE_CAP_S);
+  });
+});
+
+describe("closingWindow", () => {
+  const ends = (end: number) => ({ lines: [{ start: end - 3, end, text: "x" }] });
+
+  it("is the full card when the last line clears well before the end", () => {
+    expect(closingWindow(ends(50), 100)).toBe(TITLE_CARD_S);
+  });
+
+  it("starts after the last line has cleared, shrinking to fit the time left", () => {
+    // Last line ends at 96: the card may start at 97, leaving 3 s.
+    expect(closingWindow(ends(96), 100)).toBeCloseTo(3, 9);
+  });
+
+  it("is skipped when the lyrics run too close to the end", () => {
+    expect(closingWindow(ends(98), 100)).toBe(0);
+  });
+
+  it("takes the full card when there are no lyrics", () => {
+    expect(closingWindow(null, 100)).toBe(TITLE_CARD_S);
+    expect(closingWindow({ lines: [] }, 100)).toBe(TITLE_CARD_S);
   });
 });

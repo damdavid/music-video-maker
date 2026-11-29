@@ -16,6 +16,7 @@ const defaultProps: MusicVideoProps = {
   meta: { title: "", artist: "", meaning: "", genre: "", mood_tags: [], energy: "medium", influences: "" },
   settings: { lyric_video: true, aspect: "16:9", resolution: "1080p", fps: 30 },
   audioSrc: "",
+  pictures: { cover: null, slides: [] },
 };
 
 export const Root = () => (

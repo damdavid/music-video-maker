@@ -1,12 +1,10 @@
-import { AbsoluteFill, useVideoConfig } from "remotion";
+import { AbsoluteFill, Img, useVideoConfig } from "remotion";
 import type { Meta } from "../../shared/types";
 import { background, brightestAccent, foreground, hexToHsl } from "./color";
 import { easeInOutSine } from "./easing";
 import { canWrite } from "./strokeFont";
 import { StrokeWriting } from "./StrokeWriting";
-import { clamp, fadeEnvelope } from "./timing";
-
-const CARD_S = 4;
+import { clamp, fadeEnvelope, TITLE_CARD_S as CARD_S } from "./timing";
 
 type Props = {
   meta: Meta;
@@ -14,24 +12,27 @@ type Props = {
   duration: number;
   palette: string[];
   fontFamily: string;
+  /** Cover art shown above the title and artist, on the opening and closing cards alike. */
+  cover?: string | null;
   /** Write the title with a pen instead of setting it in type. */
   handwritten?: boolean;
-  /** Seconds the opening card holds (default 4); a lyric video holds it through the intro and has no closing card. */
+  /** Seconds the opening card holds (default 4, 0 for none); a lyric video holds it through the intro. */
   openFor?: number;
-  closing?: boolean;
+  /** Seconds the closing card holds, ending with the video (default 4, 0 for none). */
+  closeFor?: number;
 };
 
 /** The card's fade at time t and how far into its own window it is, or null when it is not showing. */
-export function cardPhase(t: number, duration: number, openFor: number, closing: boolean): { opacity: number; local: number; window: number } | null {
+export function cardPhase(t: number, duration: number, openFor: number, closeFor: number): { opacity: number; local: number; window: number } | null {
   if (t < openFor) return { opacity: fadeEnvelope(t, 0, openFor, Math.min(0.9, openFor / 3)), local: t, window: openFor };
-  if (closing && t > duration - CARD_S) return { opacity: fadeEnvelope(t, duration - CARD_S, duration, 0.9), local: t - (duration - CARD_S), window: CARD_S };
+  if (closeFor > 0 && t > duration - closeFor) return { opacity: fadeEnvelope(t, duration - closeFor, duration, Math.min(0.9, closeFor / 3)), local: t - (duration - closeFor), window: closeFor };
   return null;
 }
 
-export const TitleCard = ({ meta, t, duration, palette, fontFamily, handwritten = false, openFor = CARD_S, closing = true }: Props) => {
+export const TitleCard = ({ meta, t, duration, palette, fontFamily, cover = null, handwritten = false, openFor = CARD_S, closeFor = CARD_S }: Props) => {
   const { width, height } = useVideoConfig();
-  const phase = cardPhase(t, duration, openFor, closing);
-  if (!phase || (!meta.title && !meta.artist)) return null;
+  const phase = cardPhase(t, duration, openFor, closeFor);
+  if (!phase || (!meta.title && !meta.artist && !cover)) return null;
   const { opacity, window } = phase;
   // The pen is paced for a 4 s card; a shorter one writes faster so it finishes before the fade.
   const pace = Math.min(1, window / CARD_S);
@@ -46,6 +47,7 @@ export const TitleCard = ({ meta, t, duration, palette, fontFamily, handwritten 
     ) : null;
   return (
     <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", opacity, fontFamily, color: foreground(palette), textAlign: "center", textShadow: `0 2px 30px rgba(${halo},0.7)` }}>
+      {cover && <Img src={cover} style={{ width: unit * 0.34, height: unit * 0.34, objectFit: "cover", marginBottom: unit * 0.04, borderRadius: unit * 0.01, boxShadow: "0 8px 40px rgba(0,0,0,0.45)" }} />}
       {write(meta.title ?? "", unit * 0.085, 0.2, 1.7, 1) ?? <div style={{ fontSize: unit * 0.085, fontWeight: 700 }}>{meta.title}</div>}
       <div style={{ marginTop: unit * 0.02 }}>
         {write(meta.artist ?? "", unit * 0.04, 1.6, 1, 0.85) ?? <div style={{ fontSize: unit * 0.04, opacity: 0.8 }}>{meta.artist}</div>}

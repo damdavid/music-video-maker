@@ -12,6 +12,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from app import pictures
 from app.models import Project
 
 REGISTRY = ".registry.json"
@@ -94,7 +95,15 @@ def copy_project(src: Path, dest: Path, project_id: str) -> None:
     for name in PROJECT_FILES:
         if (src / name).is_file():
             shutil.copy2(src / name, dest / name)
+    for name in picture_files(src):
+        (dest / pictures.FOLDER).mkdir(exist_ok=True)
+        shutil.copy2(src / pictures.FOLDER / name, dest / pictures.FOLDER / name)
     _rewrite_id(dest, project_id)
+
+
+def picture_files(folder: Path) -> list[str]:
+    d = folder / pictures.FOLDER
+    return sorted(p.name for p in d.iterdir() if p.is_file() and pictures.NAME.match(p.name)) if d.is_dir() else []
 
 
 def write_bundle(src: Path, out: Path) -> None:
@@ -103,6 +112,8 @@ def write_bundle(src: Path, out: Path) -> None:
         for name in PROJECT_FILES:
             if (src / name).is_file():
                 z.write(src / name, name)
+        for name in picture_files(src):
+            z.write(src / pictures.FOLDER / name, f"{pictures.FOLDER}/{name}")
 
 
 def read_bundle(bundle: Path, dest: Path, project_id: str) -> None:
@@ -133,6 +144,14 @@ def read_bundle(bundle: Path, dest: Path, project_id: str) -> None:
                     if name in names and name != "project.json":
                         with z.open(name) as f, open(staging / name, "wb") as out:
                             shutil.copyfileobj(f, out)
+                carried = {n for n in (n.removeprefix(f"{pictures.FOLDER}/") for n in names if n.startswith(f"{pictures.FOLDER}/")) if pictures.NAME.match(n)}
+                for name in sorted(carried):
+                    (staging / pictures.FOLDER).mkdir(exist_ok=True)
+                    with z.open(f"{pictures.FOLDER}/{name}") as f, open(staging / pictures.FOLDER / name, "wb") as out:
+                        shutil.copyfileobj(f, out)
+                # A project file can name a picture the bundle didn't carry; drop those rather than serve a missing file.
+                project.pictures.cover = project.pictures.cover if project.pictures.cover in carried else None
+                project.pictures.slides = [n for n in project.pictures.slides if n in carried]
                 (staging / "project.json").write_text(project.model_dump_json(indent=2))
                 staging.rename(dest)
             except BaseException:

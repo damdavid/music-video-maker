@@ -17,9 +17,9 @@ from starlette.background import BackgroundTask
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from app import illustrate, jobs, lrc, pipeline, projects_store, render
+from app import illustrate, jobs, lrc, pictures, pipeline, projects_store, render
 from app import lyrics_repair, sections as section_edits
-from app.models import AnalysisData, Lyrics, Meta, ProcessStatus, Project, ProjectSummary, RenderStatus, Scene, SceneRedo, SectionEdit, SectionsApplied, Settings, Storyboard, StylePlan, StyleSection
+from app.models import AnalysisData, Lyrics, Meta, Pictures, ProcessStatus, Project, ProjectSummary, RenderStatus, Scene, SceneRedo, SectionEdit, SectionsApplied, Settings, Storyboard, StylePlan, StyleSection
 from app.projects_store import write_atomic
 from app.storyboard import generate_storyboard, regenerate_scene
 from app.style_plan import StyleError, generate_plan, regenerate_section
@@ -321,6 +321,94 @@ def update_section_descriptions(project_id: str, descriptions: list[str]) -> Pro
     return project
 
 
+async def _read_pictures(files: list[UploadFile]) -> list[tuple[bytes, str]]:
+    """(bytes, extension) for each upload, all checked before any is kept."""
+    out = []
+    for f in files:
+        data = await f.read(pictures.MAX_BYTES + 1)
+        if len(data) > pictures.MAX_BYTES:
+            raise HTTPException(413, f"{f.filename or 'picture'} is over {pictures.MAX_BYTES // 2**20} MB")
+        ext = pictures.sniff(data)
+        if ext is None:
+            raise HTTPException(415, f"{f.filename or 'picture'} is not a PNG, JPEG, WebP or GIF image")
+        out.append((data, ext))
+    return out
+
+
+def _keep_pictures(project_id: str, kind: str, found: list[tuple[bytes, str]]) -> list[str]:
+    folder = _dir(project_id) / pictures.FOLDER
+    folder.mkdir(exist_ok=True)
+    names = [pictures.new_name(kind, ext) for _, ext in found]
+    for name, (data, _) in zip(names, found):
+        write_atomic(folder / name, data)
+    return names
+
+
+def _drop_pictures(project_id: str, names: list[str | None]) -> None:
+    for name in names:
+        if name and pictures.NAME.match(name):
+            (_dir(project_id) / pictures.FOLDER / name).unlink(missing_ok=True)
+
+
+@app.put("/projects/{project_id}/pictures/cover")
+async def set_cover(project_id: str, picture: UploadFile) -> Pictures:
+    """The cover shown above the title and artist; replaces any earlier one."""
+    _dir(project_id)
+    (name,) = _keep_pictures(project_id, "cover", await _read_pictures([picture]))
+    with _editing(project_id) as project:
+        old, project.pictures.cover = project.pictures.cover, name
+    _drop_pictures(project_id, [old])
+    return project.pictures
+
+
+@app.delete("/projects/{project_id}/pictures/cover")
+def clear_cover(project_id: str) -> Pictures:
+    with _editing(project_id) as project:
+        old, project.pictures.cover = project.pictures.cover, None
+    _drop_pictures(project_id, [old])
+    return project.pictures
+
+
+@app.post("/projects/{project_id}/pictures/slides")
+async def add_slides(project_id: str, files: list[UploadFile]) -> Pictures:
+    """Adds slides to the end of the slideshow."""
+    if len(_load(project_id).pictures.slides) + len(files) > pictures.MAX_SLIDES:
+        raise HTTPException(422, f"a slideshow holds at most {pictures.MAX_SLIDES} pictures")
+    names = _keep_pictures(project_id, "slide", await _read_pictures(files))
+    with _editing(project_id) as project:
+        project.pictures.slides += names
+    return project.pictures
+
+
+@app.put("/projects/{project_id}/pictures/slides/order")
+def reorder_slides(project_id: str, order: list[str]) -> Pictures:
+    with _editing(project_id) as project:
+        if sorted(order) != sorted(project.pictures.slides):
+            raise HTTPException(422, "the order must list exactly the slides the project has")
+        project.pictures.slides = order
+    return project.pictures
+
+
+@app.delete("/projects/{project_id}/pictures/slides/{name}")
+def remove_slide(project_id: str, name: str) -> Pictures:
+    with _editing(project_id) as project:
+        if name not in project.pictures.slides:
+            raise HTTPException(404)
+        project.pictures.slides.remove(name)
+    _drop_pictures(project_id, [name])
+    return project.pictures
+
+
+@app.get("/projects/{project_id}/pictures/{name}")
+def get_picture(project_id: str, name: str) -> FileResponse:
+    """Only files the project lists are served, so the name can't reach anything else."""
+    have = _load(project_id).pictures
+    path = _dir(project_id) / pictures.FOLDER / name
+    if name not in (have.cover, *have.slides) or not path.is_file():
+        raise HTTPException(404)
+    return FileResponse(path, media_type=pictures.media_type(name))
+
+
 @app.get("/projects/{project_id}/audio")
 def get_audio(project_id: str) -> FileResponse:
     return FileResponse(_dir(project_id) / "audio.mp3", media_type="audio/mpeg")
@@ -534,7 +622,10 @@ def start_render(project_id: str, seconds: float | None = Query(None, gt=0, le=3
     """Renders the MP4 in the background; `seconds` renders only that many seconds from the start."""
     project = _load(project_id)
     analysis = _analysis_or_409(project_id)
+    if project.settings.renderer == "slideshow" and not project.pictures.slides:
+        raise HTTPException(422, "add at least one slide picture to render a slideshow")
     props = render.build_props(project, analysis, _optional_lyrics(project_id), _optional_plan(project_id), _optional_storyboard(project_id))
+    props["pictures"] = render.picture_props(project, _dir(project_id))
     props["audioPath"] = str(_dir(project_id) / "audio.mp3")  # Blender reads the file; Remotion's browser fetches audioSrc
     try:
         job = render.start(project_id, _dir(project_id) / "out", props, seconds)

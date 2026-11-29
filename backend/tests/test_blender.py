@@ -26,6 +26,11 @@ def test_the_title_card_is_on_by_default_including_for_projects_saved_before_it_
     assert Settings(title_card=False).title_card is False
 
 
+def test_the_closing_title_card_is_off_by_default():
+    assert Project(id="p").settings.title_card_end is False
+    assert Settings(title_card_end=True).title_card_end is True
+
+
 def test_renderer_defaults_to_remotion_and_is_stored_per_project():
     assert Project(id="p").settings.renderer == "remotion"
     assert Project.model_validate({"id": "p", "settings": {"aspect": "9:16"}}).settings.renderer == "remotion"  # saved before the setting
@@ -106,6 +111,13 @@ class TestTiming:
         assert timing.title_window(line(60)) == timing.TITLE_CAP_S
         assert timing.title_window(line(1)) == 0 and timing.title_window(line(2)) == 0  # no room for it
         assert timing.title_window([]) == timing.TITLE_NO_LYRICS_S
+
+    def test_the_closing_title_waits_for_the_last_lyric_to_clear_and_is_skipped_when_it_cannot_fit(self):
+        line = lambda end: [{"start": end - 3, "end": end}]
+        assert timing.title_close_window(line(50), 100) == timing.TITLE_NO_LYRICS_S
+        assert timing.title_close_window(line(96), 100) == pytest.approx(3.0)
+        assert timing.title_close_window(line(98), 100) == 0
+        assert timing.title_close_window([], 100) == timing.TITLE_NO_LYRICS_S
 
     def test_a_line_clears_quickly_when_the_next_appears_and_gently_when_it_is_alone(self):
         # Alone: starts fading just after its last word and takes 0.4 s.
@@ -439,3 +451,19 @@ def test_the_scenery_mood_gusts_on_hits_glows_on_beats_and_stays_in_range():
     for e in (-1, 0, 0.5, 1, 3):
         for o in (0, 0.5, 1):
             assert all(0 <= v <= 1 for v in rules.scenery_mood(e, o, 0.5).values())
+
+
+def test_the_cover_is_cropped_to_its_centre_square():
+    assert rules.cover_crop(1000, 500) == pytest.approx((0.25, 0.75, 0.0, 1.0))
+    assert rules.cover_crop(500, 1000) == pytest.approx((0.0, 1.0, 0.25, 0.75))
+    assert rules.cover_crop(800, 800) == (0.0, 1.0, 0.0, 1.0)
+
+
+def test_the_title_makes_room_for_a_cover_above_it_without_leaving_the_frame():
+    plain = rules.title_layout(1.286, 0.723, False)
+    assert plain["cover_side"] == 0 and plain["title_y"] > plain["artist_y"]
+    for half_w, half_h in ((1.286, 0.723), (0.723, 1.286), (1.286, 1.286)):  # 16:9, 9:16, 1:1
+        lay = rules.title_layout(half_w, half_h, True)
+        cover_bottom, cover_top = lay["cover_y"] - lay["cover_side"] / 2, lay["cover_y"] + lay["cover_side"] / 2
+        assert cover_top < half_h and lay["cover_side"] <= half_w * 1.3
+        assert lay["title_y"] < cover_bottom and lay["artist_y"] < lay["title_y"] and lay["artist_y"] > -half_h

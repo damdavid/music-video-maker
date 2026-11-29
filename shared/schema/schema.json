@@ -48,6 +48,32 @@
       "title": "Meta",
       "type": "object"
     },
+    "Pictures": {
+      "description": "File names in the project's pictures/ folder, kept as names so a project file can never point outside it.",
+      "properties": {
+        "cover": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cover"
+        },
+        "slides": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Slides",
+          "type": "array"
+        }
+      },
+      "title": "Pictures",
+      "type": "object"
+    },
     "Settings": {
       "properties": {
         "lyric_video": {
@@ -110,7 +136,8 @@
           "default": "remotion",
           "enum": [
             "remotion",
-            "blender"
+            "blender",
+            "slideshow"
           ],
           "title": "Renderer",
           "type": "string"
@@ -118,6 +145,11 @@
         "title_card": {
           "default": true,
           "title": "Title Card",
+          "type": "boolean"
+        },
+        "title_card_end": {
+          "default": false,
+          "title": "Title Card End",
           "type": "boolean"
         },
         "lyric_fade": {
@@ -174,6 +206,9 @@
         },
         "settings": {
           "$ref": "#/$defs/Settings"
+        },
+        "pictures": {
+          "$ref": "#/$defs/Pictures"
         },
         "section_descriptions": {
           "items": {

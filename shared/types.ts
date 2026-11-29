@@ -12,6 +12,8 @@ export type Genre = string;
 export type MoodTags = string[];
 export type Energy = "low" | "medium" | "high";
 export type Influences = string;
+export type Cover = string | null;
+export type Slides = string[];
 export type LyricVideo = boolean;
 export type Aspect = "16:9" | "9:16" | "1:1";
 export type Resolution = "720p" | "1080p";
@@ -19,8 +21,9 @@ export type Fps = number;
 export type StyleEffort = "low" | "medium" | "high" | "xhigh" | "max";
 export type VisualMode = "abstract" | "scenes" | "both";
 export type AutoCuts = boolean;
-export type Renderer = "remotion" | "blender";
+export type Renderer = "remotion" | "blender" | "slideshow";
 export type TitleCard = boolean;
+export type TitleCardEnd = boolean;
 export type LyricFade = "hard" | "normal" | "gentle";
 export type Crowds = boolean;
 export type Transitions = "music" | "plan";
@@ -341,6 +344,16 @@ export interface Meta {
   influences?: Influences;
 }
 /**
+ * File names in the project's pictures/ folder, kept as names so a project file can never point outside it.
+ *
+ * This interface was referenced by `Schema`'s JSON-Schema
+ * via the `definition` "Pictures".
+ */
+export interface Pictures {
+  cover?: Cover;
+  slides?: Slides;
+}
+/**
  * This interface was referenced by `Schema`'s JSON-Schema
  * via the `definition` "Settings".
  */
@@ -354,6 +367,7 @@ export interface Settings {
   auto_cuts?: AutoCuts;
   renderer?: Renderer;
   title_card?: TitleCard;
+  title_card_end?: TitleCardEnd;
   lyric_fade?: LyricFade;
   crowds?: Crowds;
   transitions?: Transitions;
@@ -368,6 +382,7 @@ export interface Project {
   lyrics_text?: LyricsText;
   meta?: Meta;
   settings?: Settings;
+  pictures?: Pictures;
   section_descriptions?: SectionDescriptions;
 }
 /**

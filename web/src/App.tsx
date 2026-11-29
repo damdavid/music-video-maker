@@ -2,7 +2,7 @@ import { Player, type PlayerRef } from "@remotion/player";
 import { Fragment, useCallback, useMemo, useRef, useState } from "react";
 import { MusicVideo } from "video/src/MusicVideo";
 import { videoSize } from "video/src/size";
-import type { AnalysisData, Lyrics, Meta, ProcessStatus, SectionsApplied, Settings, Storyboard, StyleEffort, StylePlan, VisualMode } from "../../shared/types";
+import type { AnalysisData, Lyrics, Meta, Pictures, ProcessStatus, SectionsApplied, Settings, Storyboard, StyleEffort, StylePlan, VisualMode } from "../../shared/types";
 import {
   audioUrl,
   createProject,
@@ -14,6 +14,7 @@ import {
   getProject,
   getStoryboard,
   getStylePlan,
+  pictureUrl,
   saveSectionDescriptions,
   saveStoryboard,
   saveStylePlan,
@@ -29,6 +30,7 @@ import { ExportPanel } from "./ExportPanel";
 import { FolderBrowser } from "./FolderBrowser";
 import { pollJob } from "./jobs";
 import { LrcEditor } from "./LrcEditor";
+import { PicturesPanel } from "./PicturesPanel";
 import { ProjectList } from "./ProjectList";
 import { SectionsPanel } from "./SectionsPanel";
 import { StoryboardEditor } from "./StoryboardEditor";
@@ -40,6 +42,7 @@ const FPS = 30;
 
 const EMPTY_META: Meta = { title: "", artist: "", meaning: "", genre: "", mood_tags: [], energy: "medium", influences: "" };
 const DEFAULT_SETTINGS: Settings = { lyric_video: true, aspect: "16:9", resolution: "1080p", fps: FPS };
+const NO_PICTURES: Pictures = { cover: null, slides: [] };
 const POLL_MS = 1000;
 const PLAYER_STYLE = { width: "100%", maxHeight: "80vh", margin: "16px 0", border: "1px solid var(--line-bright)", borderRadius: 4 };
 
@@ -55,6 +58,7 @@ export function App() {
   const [plan, setPlan] = useState<StylePlan | null>(null);
   const [storyboard, setStoryboard] = useState<Storyboard | null>(null);
   const [sectionDescriptions, setSectionDescriptions] = useState<string[]>([]);
+  const [pictures, setPictures] = useState<Pictures>(NO_PICTURES);
   const [projectPath, setProjectPath] = useState("");
   const [location, setLocation] = useState("");
   const [browsing, setBrowsing] = useState<"location" | "saveAs" | null>(null);
@@ -82,6 +86,7 @@ export function App() {
     setPlan(null);
     setStoryboard(null);
     setSectionDescriptions([]);
+    setPictures(NO_PICTURES);
     setProjectPath("");
     setProgress(null);
     setPlanBusy(false);
@@ -148,6 +153,7 @@ export function App() {
       setPlan(sp);
       setStoryboard(sb);
       setSectionDescriptions(project.section_descriptions ?? []);
+      setPictures({ ...NO_PICTURES, ...project.pictures });
       setStatus("");
       showPath(id);
     } catch (e) {
@@ -241,9 +247,16 @@ export function App() {
   const fps = settings.fps ?? FPS;
   const { width, height } = videoSize(settings);
   const shownLyrics = settings.lyric_video === false ? null : lyricsData;
+  const pictureProps = useMemo(
+    () => ({
+      cover: projectId && pictures.cover ? { src: pictureUrl(projectId, pictures.cover) } : null,
+      slides: projectId ? (pictures.slides ?? []).map((n) => ({ src: pictureUrl(projectId, n) })) : [],
+    }),
+    [projectId, pictures],
+  );
   const inputProps = useMemo(
-    () => analysis && { analysis, lyrics: shownLyrics, plan, storyboard, meta, settings, audioSrc },
-    [analysis, shownLyrics, plan, storyboard, meta, settings, audioSrc],
+    () => analysis && { analysis, lyrics: shownLyrics, plan, storyboard, meta, settings, audioSrc, pictures: pictureProps },
+    [analysis, shownLyrics, plan, storyboard, meta, settings, audioSrc, pictureProps],
   );
   const updatePlan = useCallback((f: (p: StylePlan) => StylePlan) => setPlan((p) => p && f(p)), []);
 
@@ -322,6 +335,7 @@ export function App() {
       </section>
 
       <DetailsForm meta={meta} settings={settings} onMeta={setMeta} onSettings={setSettings} />
+      {projectId && <PicturesPanel projectId={projectId} pictures={pictures} slideshow={settings.renderer === "slideshow"} onChange={setPictures} />}
       <div className="btn-row spaced">
         <button className="btn btn-primary" disabled={!file || busy} onClick={() => run(false)}>{projectId ? "Upload as new project" : "Analyze & align"}</button>
         {projectId && <button className="btn btn-secondary" disabled={busy} onClick={() => {

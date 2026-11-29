@@ -6,6 +6,7 @@ import bpy
 from mathutils import Vector
 
 from . import materials
+from .rules import cover_crop, title_layout
 from .timing import FADES, REVEAL_LEAD, appear_times, line_fade_out, line_words
 
 FONT_CANDIDATES = (
@@ -163,15 +164,14 @@ def build(scene, cam_obj, lines: list[dict], fps: int, palette: tuple[str, str],
 
 
 
-def fade_material(name: str, color: str, fade: tuple[float, float, float, float]):
-    """Emission that fades in over frames a0..a1, holds, and fades out over b0..b1."""
+def _fade_shader(name: str, fade: tuple[float, float, float, float]):
+    """Emission that fades in over frames a0..a1, holds, and fades out over b0..b1; returns the material and its emission node."""
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     nt = mat.node_tree
     nt.nodes.clear()
     em = nt.nodes.new("ShaderNodeEmission")
     em.inputs["Strength"].default_value = 4.0
-    em.inputs["Color"].default_value = materials._rgba(color)
     tr = nt.nodes.new("ShaderNodeBsdfTransparent")
     mix = nt.nodes.new("ShaderNodeMixShader")
     out = nt.nodes.new("ShaderNodeOutputMaterial")
@@ -183,22 +183,68 @@ def fade_material(name: str, color: str, fade: tuple[float, float, float, float]
     for frame, value in ((a0 - 1, 0.0), (a0, 0.0), (a1, 1.0), (b0, 1.0), (b1, 0.0), (b1 + 1, 0.0)):
         mix.inputs["Fac"].default_value = value
         mix.inputs["Fac"].keyframe_insert("default_value", frame=frame)
+    return mat, em
+
+
+def fade_material(name: str, color: str, fade: tuple[float, float, float, float]):
+    mat, em = _fade_shader(name, fade)
+    em.inputs["Color"].default_value = materials._rgba(color)
     return mat
 
 
-def build_title(scene, cam_obj, title: str, artist: str, window_s: float, fps: int, palette: tuple[str, str], size: tuple[int, int]):
-    """The song title and artist, centred in front of the camera, fading in and out over `window_s` seconds."""
+def fade_image_material(name: str, image, fade: tuple[float, float, float, float]):
+    mat, em = _fade_shader(name, fade)
+    tex = mat.node_tree.nodes.new("ShaderNodeTexImage")
+    tex.image = image
+    tex.extension = "CLIP"
+    mat.node_tree.links.new(tex.outputs["Color"], em.inputs["Color"])
+    em.inputs["Strength"].default_value = 2.0  # a picture isn't a light; this keeps it near its own brightness after AgX
+    return mat
+
+
+def _cover_plane(scene, parent, path: str, side: float, y: float, fade: tuple[float, float, float, float]):
+    """The cover picture as a square plane facing the camera, cropped to its centre square; None if the file can't be read."""
+    try:
+        image = bpy.data.images.load(path, check_existing=True)
+    except RuntimeError:
+        return None
+    if image.size[0] < 1 or image.size[1] < 1:
+        return None
+    u0, u1, v0, v1 = cover_crop(*image.size)
+    half = side / 2
+    mesh = bpy.data.meshes.new("title-cover")
+    mesh.from_pydata([(-half, -half, 0.0), (half, -half, 0.0), (half, half, 0.0), (-half, half, 0.0)], [], [(0, 1, 2, 3)])
+    uvs = mesh.uv_layers.new(name="UVMap")
+    for loop, uv in zip(uvs.data, ((u0, v0), (u1, v0), (u1, v1), (u0, v1))):
+        loop.uv = uv
+    mesh.update()
+    obj = bpy.data.objects.new("title-cover", mesh)
+    scene.collection.objects.link(obj)
+    obj.parent = parent
+    obj.location = (0.0, y, -DEPTH)
+    mesh.materials.append(fade_image_material("title-cover", image, fade))
+    return obj
+
+
+def build_title(scene, cam_obj, title: str, artist: str, window_s: float, fps: int, palette: tuple[str, str], size: tuple[int, int], start_s: float = 0.0, cover_path: str | None = None):
+    """The song title and artist (above a cover picture, if given), centred in front of the camera, fading in and out over `window_s` seconds from `start_s`."""
     anchor = bpy.data.objects.new("title-anchor", None)
     scene.collection.objects.link(anchor)
     anchor.parent = cam_obj
     font = _font()
     half_w, half_h = frame_extent(*size)
-    end = window_s * fps
+    start = start_s * fps
+    end = (start_s + window_s) * fps
     fade_len = min(0.9, window_s / 3) * fps
-    fade = (0.0, fade_len, end - fade_len, end)
+    fade = (start, start + fade_len, end - fade_len, end)
     base, accent = palette
     made = []
-    for text, text_size, y, color in ((title, SIZE * 1.9, half_h * 0.12, base), (artist, SIZE * 0.85, -half_h * 0.2, accent)):
+    with_cover = title_layout(half_w, half_h, True)
+    cover = _cover_plane(scene, anchor, cover_path, with_cover["cover_side"], with_cover["cover_y"], fade) if cover_path else None
+    layout = with_cover if cover else title_layout(half_w, half_h, False)
+    if cover:
+        made.append(cover)
+    for text, text_size, y, color in ((title, SIZE * 1.9, layout["title_y"], base), (artist, SIZE * 0.85, layout["artist_y"], accent)):
         if not text.strip():
             continue
         curve = bpy.data.curves.new("title-text", "FONT")
@@ -220,8 +266,7 @@ def build_title(scene, cam_obj, title: str, artist: str, window_s: float, fps: i
     for obj in made:
         if obj.dimensions.x > max_width:
             obj.scale = (max_width / obj.dimensions.x,) * 3  # a long title shrinks to fit the frame
-        obj.hide_render = False
-        obj.keyframe_insert("hide_render", frame=0)
-        obj.hide_render = True
-        obj.keyframe_insert("hide_render", frame=int(end) + 2)
+        for frame, hidden in ((0, True), (int(start) - 2, False), (int(end) + 2, True)):
+            obj.hide_render = hidden
+            obj.keyframe_insert("hide_render", frame=max(frame, 0))
     return anchor
