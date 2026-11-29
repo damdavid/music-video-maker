@@ -61,7 +61,7 @@ def _word_material(name: str, base: str, hi: str, t0: float, t1: float, fps: int
     nt.links.new(mix.outputs[0], out.inputs["Surface"])
     mat.surface_render_method = "BLENDED"
     a0, a1, b0, b1 = fade
-    for frame, value in ((a0 - 1, 0.0), (a0, 0.0), (a1, 1.0), (b0, 1.0), (b1, 0.0), (b1 + 1, 0.0)):
+    for frame, value in ((a0 - 1, 0.0), (a0, 0.0), (a1, peak), (b0, peak), (b1, 0.0), (b1 + 1, 0.0)):
         mix.inputs["Fac"].default_value = value
         mix.inputs["Fac"].keyframe_insert("default_value", frame=frame)
     rgb = materials._rgba(base)
@@ -164,8 +164,8 @@ def build(scene, cam_obj, lines: list[dict], fps: int, palette: tuple[str, str],
 
 
 
-def _fade_shader(name: str, fade: tuple[float, float, float, float]):
-    """Emission that fades in over frames a0..a1, holds, and fades out over b0..b1; returns the material and its emission node."""
+def _fade_shader(name: str, fade: tuple[float, float, float, float], peak: float = 1.0):
+    """Emission that fades in over frames a0..a1 to `peak` (1 is fully opaque), holds, and fades out over b0..b1; returns the material and its emission node."""
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     nt = mat.node_tree
@@ -180,14 +180,14 @@ def _fade_shader(name: str, fade: tuple[float, float, float, float]):
     nt.links.new(mix.outputs[0], out.inputs["Surface"])
     mat.surface_render_method = "BLENDED"
     a0, a1, b0, b1 = fade
-    for frame, value in ((a0 - 1, 0.0), (a0, 0.0), (a1, 1.0), (b0, 1.0), (b1, 0.0), (b1 + 1, 0.0)):
+    for frame, value in ((a0 - 1, 0.0), (a0, 0.0), (a1, peak), (b0, peak), (b1, 0.0), (b1 + 1, 0.0)):
         mix.inputs["Fac"].default_value = value
         mix.inputs["Fac"].keyframe_insert("default_value", frame=frame)
     return mat, em
 
 
-def fade_material(name: str, color: str, fade: tuple[float, float, float, float]):
-    mat, em = _fade_shader(name, fade)
+def fade_material(name: str, color: str, fade: tuple[float, float, float, float], peak: float = 1.0):
+    mat, em = _fade_shader(name, fade, peak)
     em.inputs["Color"].default_value = materials._rgba(color)
     return mat
 
@@ -202,32 +202,38 @@ def fade_image_material(name: str, image, fade: tuple[float, float, float, float
     return mat
 
 
-def _cover_plane(scene, parent, path: str, side: float, y: float, fade: tuple[float, float, float, float]):
-    """The cover picture as a square plane facing the camera, cropped to its centre square; None if the file can't be read."""
+def _quad(scene, parent, name: str, width: float, height: float, y: float, z: float, uv: tuple[float, float, float, float] = (0.0, 1.0, 0.0, 1.0)):
+    """A flat rectangle facing the camera, `width` by `height` metres, centred `y` up and `z` along the camera's axis."""
+    u0, u1, v0, v1 = uv
+    hw, hh = width / 2, height / 2
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata([(-hw, -hh, 0.0), (hw, -hh, 0.0), (hw, hh, 0.0), (-hw, hh, 0.0)], [], [(0, 1, 2, 3)])
+    uvs = mesh.uv_layers.new(name="UVMap")
+    for loop, corner in zip(uvs.data, ((u0, v0), (u1, v0), (u1, v1), (u0, v1))):
+        loop.uv = corner
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    scene.collection.objects.link(obj)
+    obj.parent = parent
+    obj.location = (0.0, y, z)
+    return obj
+
+
+def _cover_plane(scene, parent, path: str, width: float, height: float, y: float, z: float, fade: tuple[float, float, float, float]):
+    """The cover picture on a plane, cropped to the plane's shape; None if the file can't be read."""
     try:
         image = bpy.data.images.load(path, check_existing=True)
     except RuntimeError:
         return None
     if image.size[0] < 1 or image.size[1] < 1:
         return None
-    u0, u1, v0, v1 = cover_crop(*image.size)
-    half = side / 2
-    mesh = bpy.data.meshes.new("title-cover")
-    mesh.from_pydata([(-half, -half, 0.0), (half, -half, 0.0), (half, half, 0.0), (-half, half, 0.0)], [], [(0, 1, 2, 3)])
-    uvs = mesh.uv_layers.new(name="UVMap")
-    for loop, uv in zip(uvs.data, ((u0, v0), (u1, v0), (u1, v1), (u0, v1))):
-        loop.uv = uv
-    mesh.update()
-    obj = bpy.data.objects.new("title-cover", mesh)
-    scene.collection.objects.link(obj)
-    obj.parent = parent
-    obj.location = (0.0, y, -DEPTH)
-    mesh.materials.append(fade_image_material("title-cover", image, fade))
+    obj = _quad(scene, parent, "title-cover", width, height, y, z, cover_crop(*image.size, width / height))
+    obj.data.materials.append(fade_image_material("title-cover", image, fade))
     return obj
 
 
-def build_title(scene, cam_obj, title: str, artist: str, window_s: float, fps: int, palette: tuple[str, str], size: tuple[int, int], start_s: float = 0.0, cover_path: str | None = None):
-    """The song title and artist (above a cover picture, if given), centred in front of the camera, fading in and out over `window_s` seconds from `start_s`."""
+def build_title(scene, cam_obj, title: str, artist: str, window_s: float, fps: int, palette: tuple[str, str], size: tuple[int, int], start_s: float = 0.0, cover_path: str | None = None, cover_layout: str = "above"):
+    """The song title and artist (over or above a cover picture, if given), centred in front of the camera, fading in and out over `window_s` seconds from `start_s`."""
     anchor = bpy.data.objects.new("title-anchor", None)
     scene.collection.objects.link(anchor)
     anchor.parent = cam_obj
@@ -238,12 +244,22 @@ def build_title(scene, cam_obj, title: str, artist: str, window_s: float, fps: i
     fade_len = min(0.9, window_s / 3) * fps
     fade = (start, start + fade_len, end - fade_len, end)
     base, accent = palette
-    made = []
-    with_cover = title_layout(half_w, half_h, True)
-    cover = _cover_plane(scene, anchor, cover_path, with_cover["cover_side"], with_cover["cover_y"], fade) if cover_path else None
-    layout = with_cover if cover else title_layout(half_w, half_h, False)
+    made = []  # the text, which shrinks to fit the frame
+    pictures = []  # the cover and what dims it, which don't
+    cover = None
+    if cover_path and cover_layout == "full":
+        # Oversized a little so no edge shows; the dim layer sits between the picture and the text.
+        cover = _cover_plane(scene, anchor, cover_path, half_w * 2.04, half_h * 2.04, 0.0, -DEPTH - 0.02, fade)
+        if cover:
+            dim = _quad(scene, anchor, "title-dim", half_w * 2.04, half_h * 2.04, 0.0, -DEPTH - 0.01)
+            dim.data.materials.append(fade_material("title-dim", "#000000", fade, peak=0.4))
+            pictures.append(dim)
+    elif cover_path:
+        above = title_layout(half_w, half_h, "above")
+        cover = _cover_plane(scene, anchor, cover_path, above["cover_side"], above["cover_side"], above["cover_y"], -DEPTH, fade)
     if cover:
-        made.append(cover)
+        pictures.append(cover)
+    layout = title_layout(half_w, half_h, cover_layout if cover else None)
     for text, text_size, y, color in ((title, SIZE * 1.9, layout["title_y"], base), (artist, SIZE * 0.85, layout["artist_y"], accent)):
         if not text.strip():
             continue
@@ -266,6 +282,7 @@ def build_title(scene, cam_obj, title: str, artist: str, window_s: float, fps: i
     for obj in made:
         if obj.dimensions.x > max_width:
             obj.scale = (max_width / obj.dimensions.x,) * 3  # a long title shrinks to fit the frame
+    for obj in made + pictures:
         for frame, hidden in ((0, True), (int(start) - 2, False), (int(end) + 2, True)):
             obj.hide_render = hidden
             obj.keyframe_insert("hide_render", frame=max(frame, 0))

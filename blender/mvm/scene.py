@@ -224,12 +224,12 @@ def build(props: dict, seconds: float | None, emit):
     title_anchor, title_frames = None, 0
     window = title_window(lines) if settings.get("title_card", True) and has_title else 0.0
     if window > 0:
-        title_anchor = lyric_text.build_title(scene, cam.obj, meta.get("title") or "", meta.get("artist") or "", window, fps, title_colors, (w, h), cover_path=cover_path)
+        title_anchor = lyric_text.build_title(scene, cam.obj, meta.get("title") or "", meta.get("artist") or "", window, fps, title_colors, (w, h), cover_path=cover_path, cover_layout=settings.get("title_cover_layout", "above"))
         title_frames = int(window * fps) + 2
     end_anchor, end_from = None, 0
     end_window = title_close_window(lines, duration) if settings.get("title_card_end", False) and has_title else 0.0
     if end_window > 0:
-        end_anchor = lyric_text.build_title(scene, cam.obj, meta.get("title") or "", meta.get("artist") or "", end_window, fps, title_colors, (w, h), start_s=duration - end_window, cover_path=cover_path)
+        end_anchor = lyric_text.build_title(scene, cam.obj, meta.get("title") or "", meta.get("artist") or "", end_window, fps, title_colors, (w, h), start_s=duration - end_window, cover_path=cover_path, cover_layout=settings.get("title_cover_layout", "above"))
         end_from = int((duration - end_window) * fps) - 2
 
     total = sum(r["f1"] - r["f0"] for r in runs) or 1

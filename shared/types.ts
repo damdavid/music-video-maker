@@ -24,6 +24,7 @@ export type AutoCuts = boolean;
 export type Renderer = "remotion" | "blender" | "slideshow";
 export type TitleCard = boolean;
 export type TitleCardEnd = boolean;
+export type TitleCoverLayout = "above" | "full";
 export type LyricFade = "hard" | "normal" | "gentle";
 export type Crowds = boolean;
 export type Transitions = "music" | "plan";
@@ -368,6 +369,7 @@ export interface Settings {
   renderer?: Renderer;
   title_card?: TitleCard;
   title_card_end?: TitleCardEnd;
+  title_cover_layout?: TitleCoverLayout;
   lyric_fade?: LyricFade;
   crowds?: Crowds;
   transitions?: Transitions;

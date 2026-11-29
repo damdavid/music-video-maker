@@ -152,6 +152,15 @@
           "title": "Title Card End",
           "type": "boolean"
         },
+        "title_cover_layout": {
+          "default": "above",
+          "enum": [
+            "above",
+            "full"
+          ],
+          "title": "Title Cover Layout",
+          "type": "string"
+        },
         "lyric_fade": {
           "default": "gentle",
           "enum": [

@@ -14,6 +14,8 @@ type Props = {
   fontFamily: string;
   /** Cover art shown above the title and artist, on the opening and closing cards alike. */
   cover?: string | null;
+  /** "above": a square over the text; "full": the picture fills the frame with the text over it. */
+  coverLayout?: "above" | "full";
   /** Write the title with a pen instead of setting it in type. */
   handwritten?: boolean;
   /** Seconds the opening card holds (default 4, 0 for none); a lyric video holds it through the intro. */
@@ -29,7 +31,7 @@ export function cardPhase(t: number, duration: number, openFor: number, closeFor
   return null;
 }
 
-export const TitleCard = ({ meta, t, duration, palette, fontFamily, cover = null, handwritten = false, openFor = CARD_S, closeFor = CARD_S }: Props) => {
+export const TitleCard = ({ meta, t, duration, palette, fontFamily, cover = null, coverLayout = "above", handwritten = false, openFor = CARD_S, closeFor = CARD_S }: Props) => {
   const { width, height } = useVideoConfig();
   const phase = cardPhase(t, duration, openFor, closeFor);
   if (!phase || (!meta.title && !meta.artist && !cover)) return null;
@@ -37,20 +39,31 @@ export const TitleCard = ({ meta, t, duration, palette, fontFamily, cover = null
   // The pen is paced for a 4 s card; a shorter one writes faster so it finishes before the fade.
   const pace = Math.min(1, window / CARD_S);
   const unit = Math.min(width, height);
-  const halo = hexToHsl(background(palette)).l > 55 ? "242,237,227" : "0,0,0";
+  const full = !!cover && coverLayout === "full";
+  const halo = !full && hexToHsl(background(palette)).l > 55 ? "242,237,227" : "0,0,0";
+  const ink = full ? "#f6f1e7" : foreground(palette);
   const local = phase.local;
   const write = (text: string, size: number, from: number, over: number, weight: number) =>
     handwritten && canWrite(text) ? (
       <div style={{ display: "flex", justifyContent: "center", opacity: weight }}>
-        <StrokeWriting text={text} progress={easeInOutSine(clamp((local - from * pace) / (over * pace)))} size={size * 1.4} color={foreground(palette)} ink2={{ color: brightestAccent(palette), dx: size * 0.03, dy: size * 0.02 }} />
+        <StrokeWriting text={text} progress={easeInOutSine(clamp((local - from * pace) / (over * pace)))} size={size * 1.4} color={ink} ink2={{ color: brightestAccent(palette), dx: size * 0.03, dy: size * 0.02 }} />
       </div>
     ) : null;
   return (
-    <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", opacity, fontFamily, color: foreground(palette), textAlign: "center", textShadow: `0 2px 30px rgba(${halo},0.7)` }}>
-      {cover && <Img src={cover} style={{ width: unit * 0.34, height: unit * 0.34, objectFit: "cover", marginBottom: unit * 0.04, borderRadius: unit * 0.01, boxShadow: "0 8px 40px rgba(0,0,0,0.45)" }} />}
-      {write(meta.title ?? "", unit * 0.085, 0.2, 1.7, 1) ?? <div style={{ fontSize: unit * 0.085, fontWeight: 700 }}>{meta.title}</div>}
-      <div style={{ marginTop: unit * 0.02 }}>
-        {write(meta.artist ?? "", unit * 0.04, 1.6, 1, 0.85) ?? <div style={{ fontSize: unit * 0.04, opacity: 0.8 }}>{meta.artist}</div>}
+    <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", opacity, fontFamily, color: ink, textAlign: "center", textShadow: `0 2px 30px rgba(${halo},0.7)` }}>
+      {full && (
+        <>
+          <Img src={cover} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+          <AbsoluteFill style={{ background: "radial-gradient(ellipse at center, rgba(0,0,0,0.25), rgba(0,0,0,0.6))" }} />
+        </>
+      )}
+      {cover && !full && <Img src={cover} style={{ width: unit * 0.34, height: unit * 0.34, objectFit: "cover", marginBottom: unit * 0.04, borderRadius: unit * 0.01, boxShadow: "0 8px 40px rgba(0,0,0,0.45)" }} />}
+      {/* Positioned, so the text paints over a full-frame picture instead of under it. */}
+      <div style={{ position: "relative" }}>
+        {write(meta.title ?? "", unit * 0.085, 0.2, 1.7, 1) ?? <div style={{ fontSize: unit * 0.085, fontWeight: 700 }}>{meta.title}</div>}
+        <div style={{ marginTop: unit * 0.02 }}>
+          {write(meta.artist ?? "", unit * 0.04, 1.6, 1, 0.85) ?? <div style={{ fontSize: unit * 0.04, opacity: 0.8 }}>{meta.artist}</div>}
+        </div>
       </div>
     </AbsoluteFill>
   );
