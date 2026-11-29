@@ -2,6 +2,7 @@ from typing import Annotated, Literal, get_args
 
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
+from app.pictures import NAME as PICTURE_NAME
 from app.svgsafe import MAX_CHARS as SVG_MAX_CHARS
 from app.svgsafe import sanitize_svg
 
@@ -63,10 +64,13 @@ class Settings(BaseModel):
     visual_mode: VisualMode = "abstract"
     # Scenes are cut into wide/medium/close shots on the downbeats; off keeps each scene to one slowly pushing shot.
     auto_cuts: bool = True
-    # remotion = the flat 2D renderer with a live preview here; blender = realistic 3D, rendered only on export and much slower.
-    renderer: Literal["remotion", "blender"] = "remotion"
+    # remotion = the flat 2D renderer with a live preview here; blender = realistic 3D, rendered only on export and much slower;
+    # slideshow = the project's slide pictures behind the lyrics (drawn by Remotion).
+    renderer: Literal["remotion", "blender", "slideshow"] = "remotion"
     # The song title and artist shown at the start: through the intro until the first lyric appears (up to 8 s), or a 4 s card without lyrics.
     title_card: bool = True
+    # Also show it at the end: after the last lyric has cleared (skipped if there is no room), or a 4 s card without lyrics.
+    title_card_end: bool = False
     # How lyric lines fade in and out, and hand over to the next: hard (quick), normal, or gentle (slow, with the old line rising away).
     lyric_fade: Literal["hard", "normal", "gentle"] = "gentle"
     # Background figures the renderer adds on its own in intense sections (scenes can still set their own number).
@@ -77,11 +81,35 @@ class Settings(BaseModel):
     motion_blur: Literal["off", "light", "strong"] = "off"
 
 
+class Pictures(BaseModel):
+    """File names in the project's pictures/ folder, kept as names so a project file can never point outside it."""
+
+    # Shown above the title and artist on the opening and closing cards.
+    cover: str | None = None
+    # The slideshow renderer cycles through these in order.
+    slides: list[str] = Field(default_factory=list)
+
+    @field_validator("cover")
+    @classmethod
+    def _cover_is_a_picture_name(cls, v: str | None) -> str | None:
+        if v is not None and not PICTURE_NAME.match(v):
+            raise ValueError("not a picture file name")
+        return v
+
+    @field_validator("slides")
+    @classmethod
+    def _slides_are_picture_names(cls, v: list[str]) -> list[str]:
+        if not all(PICTURE_NAME.match(n) for n in v):
+            raise ValueError("not a picture file name")
+        return v
+
+
 class Project(BaseModel):
     id: str
     lyrics_text: str = ""
     meta: Meta = Field(default_factory=Meta)
     settings: Settings = Field(default_factory=Settings)
+    pictures: Pictures = Field(default_factory=Pictures)
     # What the user wants to see in each song section; aligned by index with analysis.sections.
     section_descriptions: list[str] = Field(default_factory=list)
 

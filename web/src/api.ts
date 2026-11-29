@@ -1,5 +1,5 @@
 import { getApiKey } from "./apiKey";
-import type { AnalysisData, Lyrics, Meta, ProcessStatus, Project, ProjectSummary, RenderStatus, SceneRedo, SectionEdit, SectionsApplied, Settings, Storyboard, StylePlan, StyleSection } from "../../shared/types";
+import type { AnalysisData, Lyrics, Meta, Pictures, ProcessStatus, Project, ProjectSummary, RenderStatus, SceneRedo, SectionEdit, SectionsApplied, Settings, Storyboard, StylePlan, StyleSection } from "../../shared/types";
 
 const BASE = "/api";
 
@@ -38,6 +38,7 @@ async function json<T>(res: Response): Promise<T> {
 }
 
 export const audioUrl = (id: string) => `${BASE}/projects/${id}/audio`;
+export const pictureUrl = (id: string, name: string) => `${BASE}/projects/${id}/pictures/${name}`;
 
 export async function createProject(audio: File, lyricsText: string, location = ""): Promise<Project> {
   const form = new FormData();
@@ -152,6 +153,24 @@ export async function importBundle(bundle: File, location = ""): Promise<Project
   if (location) form.append("location", location);
   return json(await request(`${BASE}/projects/import`, { method: "POST", body: form }));
 }
+
+export async function setCover(id: string, picture: File): Promise<Pictures> {
+  const form = new FormData();
+  form.append("picture", picture);
+  return json(await request(`${BASE}/projects/${id}/pictures/cover`, { method: "PUT", body: form }));
+}
+
+export const clearCover = async (id: string): Promise<Pictures> => json(await request(`${BASE}/projects/${id}/pictures/cover`, { method: "DELETE" }));
+
+export async function addSlides(id: string, files: File[]): Promise<Pictures> {
+  const form = new FormData();
+  files.forEach((f) => form.append("files", f));
+  return json(await request(`${BASE}/projects/${id}/pictures/slides`, { method: "POST", body: form }));
+}
+
+export const reorderSlides = async (id: string, order: string[]): Promise<Pictures> => json(await put(`${BASE}/projects/${id}/pictures/slides/order`, order));
+export const removeSlide = async (id: string, name: string): Promise<Pictures> =>
+  json(await request(`${BASE}/projects/${id}/pictures/slides/${encodeURIComponent(name)}`, { method: "DELETE" }));
 
 export type FolderListing = { path: string; parent: string | null; home: string; is_project: boolean; dirs: { name: string; is_project: boolean }[] };
 export const listFolder = async (path = ""): Promise<FolderListing> => json(await request(`${BASE}/fs/list?path=${encodeURIComponent(path)}`));

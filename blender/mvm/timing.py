@@ -158,6 +158,16 @@ def title_window(lines: list[dict]) -> float:
     return room if room >= TITLE_MIN_S else 0.0
 
 
+TITLE_AFTER_LYRICS_S = 1.0
+
+
+def title_close_window(lines: list[dict], duration: float) -> float:
+    """Seconds the closing title card shows: it starts once the last lyric has cleared; 0 if the lyrics run too close to the end."""
+    last_end = max((line["end"] for line in lines), default=-math.inf)
+    room = min(TITLE_NO_LYRICS_S, duration - last_end - TITLE_AFTER_LYRICS_S)
+    return room if room >= TITLE_MIN_S else 0.0
+
+
 # Per lyric_fade setting: a new line's fade in, the fade of a line that ends alone (starts after its last word, takes
 # `tail`), how quickly a line clears when the next takes over, and how far it rises as it goes (metres at the text's depth).
 FADES = {

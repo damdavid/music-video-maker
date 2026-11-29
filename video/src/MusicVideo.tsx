@@ -16,12 +16,14 @@ import { PRESETS } from "./presets";
 import { resolveParams } from "./presets/params";
 import { hashString } from "./rng";
 import { beatPeriod, buildTimeline } from "./timeline";
-import { beatPulse, clamp, titleWindow, visibleLines } from "./timing";
+import { beatPulse, clamp, closingWindow, TITLE_CARD_S, titleWindow, visibleLines } from "./timing";
 import { transitionLayout } from "./transitions";
 import { LyricLayer, LyricScrim } from "./LyricLayer";
 import { barsPerShot, framingFor, holdFirstShot, planShots, type Shot } from "./scenes/direction";
 import { resolveCharacter, resolveObject, resolveScene, type ResolvedScene } from "./scenes/normalize";
 import { SceneLayer } from "./scenes/SceneLayer";
+import { slideCuts, type PictureProps } from "./pictures";
+import { Slideshow } from "./Slideshow";
 import { TitleCard } from "./TitleCard";
 import { useGoogleFont } from "./useGoogleFont";
 
@@ -33,6 +35,8 @@ export type MusicVideoProps = {
   meta: Meta;
   settings: Settings;
   audioSrc: string;
+  /** The project's cover and slide pictures; absent for a project with none. */
+  pictures?: PictureProps;
 };
 
 /** How much a section swells toward the camera while the music builds into the next one. */
@@ -62,7 +66,7 @@ type ResolvedSection = {
   shots: Shot[];
 };
 
-export const MusicVideo = ({ analysis, lyrics, plan: planProp, storyboard, meta, settings, audioSrc }: MusicVideoProps) => {
+export const MusicVideo = ({ analysis, lyrics, plan: planProp, storyboard, meta, settings, audioSrc, pictures }: MusicVideoProps) => {
   const frame = useCurrentFrame();
   const { fps, width, height, durationInFrames } = useVideoConfig();
   const t = frame / fps;
@@ -112,6 +116,10 @@ export const MusicVideo = ({ analysis, lyrics, plan: planProp, storyboard, meta,
   }, [analysis, planProp, storyboard, mode, autoCuts, fromMusic, meta.title, meta.artist, lyrics]);
 
   const fontFamily = useGoogleFont(plan.global.font_family, fontText);
+  // With no slides the slideshow setting has nothing to show, so the usual visuals stand in (the export refuses to start).
+  const slides = settings.renderer === "slideshow" ? (pictures?.slides ?? []) : [];
+  const slideshow = slides.length > 0;
+  const cuts = useMemo(() => slideCuts(analysis.downbeats, analysis.duration, slides.length), [analysis.downbeats, analysis.duration, slides.length]);
   const bounds = analysis.sections;
   const riso = (plan.global.look ?? "clean") === "riso";
   const offsets = shutterOffsets(settings.motion_blur ?? "off", fps);
@@ -242,16 +250,19 @@ export const MusicVideo = ({ analysis, lyrics, plan: planProp, storyboard, meta,
 
   const showLyrics = settings.lyric_video !== false && !!lyrics;
   // With lyrics the title holds through the intro (up to 8 s) and leaves before the first line; without them it is the 4 s open and close.
-  const titleIntro = titleWindow(lyrics);
-  const showTitle = (settings.title_card ?? true) && (!showLyrics || titleIntro > 0);
+  // A lyric video closes with it only when asked, once the last line has cleared.
+  const titleAtStart = settings.title_card ?? true;
+  const titleAtEnd = settings.title_card_end ?? false;
+  const titleOpen = !titleAtStart ? 0 : showLyrics ? titleWindow(lyrics) : TITLE_CARD_S;
+  const titleClose = showLyrics ? (titleAtEnd ? closingWindow(lyrics, durationInFrames / fps) : 0) : titleAtStart || titleAtEnd ? TITLE_CARD_S : 0;
   const lineSection = (k: number) => sections[timeline.musicalSectionAt(lyrics!.lines[k].start)] ?? sections[idx];
   const lines = showLyrics ? visibleLines(lyrics!, t, (k) => (lineSection(k).style.lyric_animation ?? "pop") !== "dotDissolve", settings.lyric_fade ?? "gentle") : [];
 
   return (
     <AbsoluteFill style={{ backgroundColor: background(palette), overflow: "hidden" }}>
-      {picture}
+      {slideshow ? <Slideshow slides={slides} cuts={cuts} duration={analysis.duration} t={t} /> : picture}
 
-      {riso ? (
+      {slideshow ? null : riso ? (
         // Print texture is fixed to the page; the film-style vignette and flickering grain don't belong to it.
         <RisoTexture width={width} height={height} seed={seed} strength={0.5 + (plan.global.grain ?? 0)} />
       ) : (
@@ -281,7 +292,7 @@ export const MusicVideo = ({ analysis, lyrics, plan: planProp, storyboard, meta,
           />
         );
       })}
-      {showTitle && <TitleCard meta={meta} t={t} duration={durationInFrames / fps} palette={palette} fontFamily={fontFamily} handwritten={riso} openFor={showLyrics ? titleIntro : undefined} closing={!showLyrics} />}
+      {(titleOpen > 0 || titleClose > 0) && <TitleCard meta={meta} t={t} duration={durationInFrames / fps} palette={palette} fontFamily={fontFamily} cover={pictures?.cover?.src ?? null} handwritten={riso} openFor={titleOpen} closeFor={titleClose} />}
       {audioSrc && <Audio src={audioSrc} />}
     </AbsoluteFill>
   );

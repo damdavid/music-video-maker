@@ -58,11 +58,12 @@ export function DetailsForm({ meta, settings, onMeta, onSettings }: Props) {
             <option>1080p</option>
           </select>
         </label>
-        <label title="Remotion: the flat 2D look, with the live preview below. Blender: realistic 3D, rendered only when you export, and much slower.">
+        <label title="Remotion: the flat 2D look, with the live preview below. Blender: realistic 3D, rendered only when you export, and much slower. Slideshow: your own pictures (added under Pictures) behind the lyrics.">
           Renderer{" "}
           <select value={settings.renderer ?? "remotion"} onChange={(e) => onSettings({ ...settings, renderer: e.target.value as Settings["renderer"] })}>
             <option value="remotion">Remotion (2D, live preview)</option>
             <option value="blender">Blender (realistic 3D)</option>
+            <option value="slideshow">Slideshow (your pictures)</option>
           </select>
         </label>
         <label title="How lyric lines fade in and out and hand over to the next one. Gentle fades more slowly and lifts the old line away.">
@@ -93,6 +94,9 @@ export function DetailsForm({ meta, settings, onMeta, onSettings }: Props) {
         </label>
         <label title="The song title and artist at the start: held through the intro until the first lyric appears (up to 8 seconds).">
           <input type="checkbox" checked={settings.title_card ?? true} onChange={(e) => onSettings({ ...settings, title_card: e.target.checked })} /> Show title and artist at the start
+        </label>
+        <label title="Also show the title and artist as the video ends: after the last lyric has cleared (skipped if the lyrics run to the end). Without lyrics the closing card is always shown while the start option is on.">
+          <input type="checkbox" checked={settings.title_card_end ?? false} onChange={(e) => onSettings({ ...settings, title_card_end: e.target.checked })} /> Show title and artist at the end too
         </label>
         <label>
           <input type="checkbox" checked={settings.lyric_video} onChange={(e) => onSettings({ ...settings, lyric_video: e.target.checked })} /> Lyric video (show lyrics on screen)
