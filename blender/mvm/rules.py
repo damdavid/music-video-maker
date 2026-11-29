@@ -188,17 +188,21 @@ def scenery_mood(energy: float, onset: float, pulse: float) -> dict:
     return dict(gust=clamp((onset - 0.4) / 0.6), energy=clamp(energy), glow=clamp(0.45 * energy + 0.55 * pulse), flicker=clamp(0.15 + 0.85 * onset))
 
 
-def cover_crop(width: int, height: int) -> tuple[float, float, float, float]:
-    """The centred square of a picture as texture bounds (u0, u1, v0, v1); the title card shows its cover cropped square, as TitleCard.tsx does."""
-    if width >= height:
-        pad = (1 - height / width) / 2
+def cover_crop(width: int, height: int, aspect: float = 1.0) -> tuple[float, float, float, float]:
+    """The centred part of a picture with the given width/height ratio, as texture bounds (u0, u1, v0, v1): what object-fit: cover shows in TitleCard.tsx."""
+    ratio = width / height
+    if ratio >= aspect:
+        pad = (1 - aspect / ratio) / 2
         return pad, 1 - pad, 0.0, 1.0
-    pad = (1 - width / height) / 2
+    pad = (1 - ratio / aspect) / 2
     return 0.0, 1.0, pad, 1 - pad
 
 
-def title_layout(half_w: float, half_h: float, has_cover: bool) -> dict[str, float]:
-    """Heights of the title and artist text, and the cover's side and height, as distances from the middle of the frame."""
-    if not has_cover:
+def title_layout(half_w: float, half_h: float, cover: str | None) -> dict[str, float]:
+    """Heights of the title and artist text, and the cover's side and height, as distances from the middle of the frame.
+
+    `cover` is the cover layout ("above" or "full") or None for no cover; a full-screen cover leaves the text in the middle.
+    """
+    if cover != "above":
         return dict(title_y=half_h * 0.12, artist_y=-half_h * 0.2, cover_side=0.0, cover_y=0.0)
     return dict(title_y=-half_h * 0.4, artist_y=-half_h * 0.72, cover_side=min(half_h * 0.84, half_w * 1.3), cover_y=half_h * 0.28)

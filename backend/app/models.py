@@ -71,6 +71,8 @@ class Settings(BaseModel):
     title_card: bool = True
     # Also show it at the end: after the last lyric has cleared (skipped if there is no room), or a 4 s card without lyrics.
     title_card_end: bool = False
+    # With a cover picture: a square above the title and artist, or the picture filling the frame with the text over it.
+    title_cover_layout: Literal["above", "full"] = "above"
     # How lyric lines fade in and out, and hand over to the next: hard (quick), normal, or gentle (slow, with the old line rising away).
     lyric_fade: Literal["hard", "normal", "gentle"] = "gentle"
     # Background figures the renderer adds on its own in intense sections (scenes can still set their own number).

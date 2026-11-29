@@ -453,17 +453,31 @@ def test_the_scenery_mood_gusts_on_hits_glows_on_beats_and_stays_in_range():
             assert all(0 <= v <= 1 for v in rules.scenery_mood(e, o, 0.5).values())
 
 
-def test_the_cover_is_cropped_to_its_centre_square():
+def test_the_cover_is_cropped_to_the_shape_it_fills():
     assert rules.cover_crop(1000, 500) == pytest.approx((0.25, 0.75, 0.0, 1.0))
     assert rules.cover_crop(500, 1000) == pytest.approx((0.0, 1.0, 0.25, 0.75))
     assert rules.cover_crop(800, 800) == (0.0, 1.0, 0.0, 1.0)
+    # Filling a 16:9 frame: a 4:3 picture loses its top and bottom, a 21:9 one its sides, a 16:9 one nothing.
+    assert rules.cover_crop(1200, 900, 16 / 9) == pytest.approx((0.0, 1.0, 0.125, 0.875))
+    u0, u1, v0, v1 = rules.cover_crop(2100, 900, 16 / 9)
+    assert (v0, v1) == (0.0, 1.0) and u0 == pytest.approx(1 - u1) and u1 - u0 == pytest.approx((16 / 9) / (21 / 9))
+    assert rules.cover_crop(1600, 900, 16 / 9) == pytest.approx((0.0, 1.0, 0.0, 1.0))
 
 
-def test_the_title_makes_room_for_a_cover_above_it_without_leaving_the_frame():
-    plain = rules.title_layout(1.286, 0.723, False)
+def test_the_title_makes_room_for_a_square_cover_above_it_without_leaving_the_frame():
+    plain = rules.title_layout(1.286, 0.723, None)
     assert plain["cover_side"] == 0 and plain["title_y"] > plain["artist_y"]
+    assert rules.title_layout(1.286, 0.723, "full") == plain  # a full-screen cover leaves the text where it is
     for half_w, half_h in ((1.286, 0.723), (0.723, 1.286), (1.286, 1.286)):  # 16:9, 9:16, 1:1
-        lay = rules.title_layout(half_w, half_h, True)
+        lay = rules.title_layout(half_w, half_h, "above")
         cover_bottom, cover_top = lay["cover_y"] - lay["cover_side"] / 2, lay["cover_y"] + lay["cover_side"] / 2
         assert cover_top < half_h and lay["cover_side"] <= half_w * 1.3
         assert lay["title_y"] < cover_bottom and lay["artist_y"] < lay["title_y"] and lay["artist_y"] > -half_h
+
+
+def test_the_cover_layout_is_above_by_default_including_for_projects_saved_before_it_existed():
+    assert Project(id="p").settings.title_cover_layout == "above"
+    assert Project.model_validate({"id": "p", "settings": {"aspect": "9:16"}}).settings.title_cover_layout == "above"
+    assert Settings(title_cover_layout="full").title_cover_layout == "full"
+    with pytest.raises(ValueError):
+        Settings(title_cover_layout="sideways")

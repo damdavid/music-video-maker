@@ -98,6 +98,13 @@ export function DetailsForm({ meta, settings, onMeta, onSettings }: Props) {
         <label title="Also show the title and artist as the video ends: after the last lyric has cleared (skipped if the lyrics run to the end). Without lyrics the closing card is always shown while the start option is on.">
           <input type="checkbox" checked={settings.title_card_end ?? false} onChange={(e) => onSettings({ ...settings, title_card_end: e.target.checked })} /> Show title and artist at the end too
         </label>
+        <label title="How the cover picture (under Pictures) sits on the title cards: a square above the title and artist, or filling the frame with the text over it.">
+          Cover layout{" "}
+          <select value={settings.title_cover_layout ?? "above"} onChange={(e) => onSettings({ ...settings, title_cover_layout: e.target.value as Settings["title_cover_layout"] })}>
+            <option value="above">Square above the text</option>
+            <option value="full">Full screen behind the text</option>
+          </select>
+        </label>
         <label>
           <input type="checkbox" checked={settings.lyric_video} onChange={(e) => onSettings({ ...settings, lyric_video: e.target.checked })} /> Lyric video (show lyrics on screen)
         </label>
