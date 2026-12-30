@@ -13,12 +13,14 @@ vi.mock("@remotion/player", async () => {
   };
 });
 vi.mock("video/src/MusicVideo", () => ({ MusicVideo: () => null }));
-vi.mock("./LrcEditor", () => ({ LrcEditor: () => <div>timing editor</div> }));
+vi.mock("./photo", () => ({ smallPhoto: async () => new Blob(["small"], { type: "image/jpeg" }) }));
+vi.mock("./LrcEditor", () => ({ LrcEditor: ({ onText }: { onText: (i: number, text: string) => void }) => <button onClick={() => onText(0, "la lah")}>correct a word</button> }));
 
+import { getApiKey, setApiKey } from "./apiKey";
 import { App } from "./App";
 
 const COLORS = { body: "#e0b090", hair: "#2a1a14", top: "#3b6ea8", bottom: "#222a44", accent: "#f1c40f" };
-const project = { id: "p1", lyrics_text: "la", meta: { title: "Night Drive", artist: "Someone" }, settings: { renderer: "blender", quality: "standard" }, section_descriptions: ["a road", ""], pictures: {} };
+const project = { id: "p1", lyrics_text: "intro\nla la", meta: { title: "Night Drive", artist: "Someone" }, settings: { renderer: "blender", quality: "standard" }, section_descriptions: ["a road", ""], pictures: {} };
 const analysis = { duration: 20, bpm: 120, key: "C", beats: [], downbeats: [0, 2], rms: [0.1, 0.5], low: [0], mid: [0], high: [0], sections: [{ start: 0, end: 10, label: "Verse" }, { start: 10, end: 20, label: "Chorus" }] };
 const board = {
   illustration: "library",
@@ -48,7 +50,7 @@ beforeEach(async () => {
   };
   vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
     const method = init.method ?? "GET";
-    const body = typeof init.body === "string" && init.body.startsWith("{") || String(init.body).startsWith("[") ? JSON.parse(init.body as string) : init.body;
+    const body = typeof init.body === "string" && /^[{[]/.test(init.body) ? JSON.parse(init.body) : init.body;
     calls.push({ method, url, body });
     const key = `${method} ${url}`;
     if (method === "PUT" && !(key in answers)) return new Response(JSON.stringify(body ?? {}));
@@ -60,6 +62,7 @@ beforeEach(async () => {
   await settle(0);
 });
 afterEach(async () => {
+  await act(async () => setApiKey(""));
   await act(async () => root.unmount());
   host.remove();
   vi.useRealTimers();
@@ -148,6 +151,61 @@ test("removing someone removes everything that pointed at them", async () => {
   expect(scene.shots[0].subject).toBeNull();
 });
 
+const pickPhoto = async () => {
+  const input = document.querySelector<HTMLInputElement>("[aria-label='Photo of a person']")!;
+  Object.defineProperty(input, "files", { configurable: true, value: [new File(["big"], "me.jpg", { type: "image/jpeg" })] });
+  await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+  await settle(0);
+};
+
+test("someone made from a photo joins the cast under their own id, and their face can be adjusted", async () => {
+  await act(async () => setApiKey("sk-ant-test"));
+  answers["POST /api/characters/from-photo"] = { id: "person", name: "", hair: "long", colors: COLORS, keep: true, face: { width: 0.4, jaw: 0, nose_width: 0, nose_length: 0, eyes: 0, lips: 0 } };
+  await click("Night Drive");
+  await click("Cast (2)");
+  await pickPhoto();
+  const sent = calls.find((c) => c.url === "/api/characters/from-photo")!.body as FormData;
+  expect((sent.get("photo") as File).size).toBe(5); // the shrunken copy, not the file that was picked
+  const card = [...document.querySelectorAll(".cards .card")][2];
+  const jaw = [...card.querySelectorAll("label")].find((l) => l.textContent!.startsWith("Jaw"))!.querySelector("input")!;
+  await change(jaw, "0.5");
+  await settle(1000);
+  const cast = (saved("storyboard").at(-1)!.body as { cast: Record<string, unknown>[] }).cast;
+  expect(cast.map((c) => c.id)).toEqual(["hero", "friend", "char_3"]);
+  expect(cast[2]).toMatchObject({ hair: "long", keep: true, face: { width: 0.4, jaw: 0.5 } });
+});
+
+test("without a key, the photo button says what it needs and offers to add it", async () => {
+  await click("Night Drive");
+  await click("Cast (");
+  expect(button("Create from photo").disabled).toBe(true);
+  await click("Add the key");
+  await change(document.querySelector<HTMLInputElement>("[role=dialog] input")!, "sk-ant-new");
+  await click("Save");
+  expect(button("Create from photo").disabled).toBe(false);
+  expect(host.textContent).not.toContain("Add the key");
+});
+
+test("a corrected word is saved in the timed lyrics and the typed ones, without timing them again", async () => {
+  await click("Night Drive");
+  await click("Lyrics");
+  await click("correct a word");
+  await settle(1000);
+  expect(saved("lyrics")[0].body).toEqual({ lines: [{ start: 1, end: 2, text: "la lah" }] });
+  expect(saved("lyrics-text")[0].body).toBe("intro\nla lah");
+  expect(calls.filter((c) => c.url.endsWith("/process") && c.method === "POST")).toHaveLength(0);
+});
+
+test("a photo Claude can't use says why and adds nobody", async () => {
+  await click("Night Drive");
+  await click("Cast (2)");
+  const real = globalThis.fetch;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => (url.endsWith("/from-photo") ? new Response('{"detail":"no person in it"}', { status: 422 }) : real(url, init)));
+  await pickPhoto();
+  expect(host.textContent).toContain("no person in it");
+  expect(host.textContent).toContain("Cast (2)");
+});
+
 test("shots can be added and reordered", async () => {
   await click("Night Drive");
   await click("Shots");
@@ -193,6 +251,19 @@ test("nothing is saved over the storyboard while the server draws into it", asyn
   await settle(4000);
   await settle(1000);
   expect((saved("storyboard").at(-1)!.body as typeof board).scenes[0]).toMatchObject({ lighting: "moody" });
+});
+
+test("adding the Claude key asks for the key and nothing else", async () => {
+  await click("Add Claude API key");
+  const dialog = document.querySelector("[role=dialog]")!;
+  const input = dialog.querySelector<HTMLInputElement>("input")!;
+  expect(dialog.querySelectorAll("input, select")).toHaveLength(1);
+  expect(document.activeElement).toBe(input);
+  await change(input, " sk-ant-new ");
+  await click("Save");
+  expect(getApiKey()).toBe("sk-ant-new");
+  expect(document.querySelector("[role=dialog]")).toBeNull();
+  expect(host.textContent).not.toContain("Add Claude API key");
 });
 
 test("a failed save is said out loud", async () => {

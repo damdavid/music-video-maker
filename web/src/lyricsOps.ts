@@ -61,3 +61,47 @@ export function tapLine(lyrics: Lyrics, i: number, t: number): Lyrics {
 export function nudge(line: Line, deltaStart: number, deltaEnd: number): Line {
   return setLineTimes(line, line.start + deltaStart, line.end + deltaEnd);
 }
+
+const squash = (text: string) => text.trim().split(/\s+/).join(" ");
+
+/**
+ * Corrects a line's words without timing it again. Words that stay keep their times; if the number of words changes, the
+ * new ones share the time of those they replace (or, when words are only added, of the word beside them).
+ */
+export function setLineText(line: Line, text: string): Line {
+  const next = squash(text);
+  const old = line.words ?? [];
+  if (!next || next === squash(line.text)) return line;
+  const words = next.split(" ");
+  if (!old.length) return { ...line, text: next };
+  if (words.length === old.length) return { ...line, text: next, words: old.map((w, i) => ({ ...w, text: words[i] })) };
+  const shorter = Math.min(words.length, old.length);
+  let head = 0;
+  while (head < shorter && words[head] === old[head].text) head++;
+  let tail = 0;
+  while (tail < shorter - head && words[words.length - 1 - tail] === old[old.length - 1 - tail].text) tail++;
+  if (head + tail === old.length) {
+    if (head) head--;
+    else tail--;
+  }
+  const gone = old.slice(head, old.length - tail);
+  const fresh = words.slice(head, words.length - tail);
+  const from = gone[0]?.start ?? 0;
+  const each = gone.length ? (gone[gone.length - 1].end - from) / fresh.length : 0;
+  const made = fresh.map((w, i) => ({ start: round(from + i * each), end: round(from + (i + 1) * each), text: w, low_confidence: gone.some((g) => g.low_confidence) }));
+  return withBounds({ ...line, text: next, words: [...old.slice(0, head), ...made, ...old.slice(old.length - tail)] });
+}
+
+/** The same correction in the typed lyrics, so timing them again later doesn't bring the mistake back. Tags and blank lines stay. */
+export function correctTyped(typed: string, lyrics: Lyrics, i: number, text: string): string {
+  const was = squash(lyrics.lines[i].text);
+  // A repeated line (a chorus) is matched by which repeat it is.
+  let skip = lyrics.lines.slice(0, i).filter((l) => squash(l.text) === was).length;
+  return typed
+    .split("\n")
+    .map((raw) => {
+      const tags = raw.match(/^(\s*\[[^\]]*\])*\s*/)![0];
+      return squash(raw.slice(tags.length)) === was && skip-- === 0 ? tags + squash(text) : raw;
+    })
+    .join("\n");
+}

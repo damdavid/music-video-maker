@@ -1,5 +1,6 @@
 """Turns song meaning/genre/mood + analysis + lyrics into an editable StylePlan via Claude."""
 
+import base64
 import json
 import re
 
@@ -186,14 +187,21 @@ def _json_object(text: str) -> dict:
         raise StyleError("Claude's answer was not valid JSON; try again") from e
 
 
-def _call_json(client: anthropic.Anthropic, user: str, model: type[BaseModel], effort: str, system: str = SYSTEM, max_tokens: int = 16000):
+def _call_json(client: anthropic.Anthropic, user: str, model: type[BaseModel], effort: str, system: str = SYSTEM, max_tokens: int = 16000, picture: tuple[str, bytes] | None = None):
     """Like _call, but without the API's structured-output grammar, which refuses a schema as large as the storyboard's
     ("compiled grammar is too large"). The model is told the JSON Schema in the request and replies with JSON text, which
-    is parsed and validated here; the loose models and their repair code make it forgiving."""
+    is parsed and validated here; the loose models and their repair code make it forgiving. `picture` (media type, bytes) is shown to Claude ahead of the text."""
     prompt = (
         f"{user}\n\nReply with ONLY one JSON object that follows this JSON Schema: no prose before or after, and no code fence. "
         f"Leave out any field you have nothing for.\n\n{json.dumps(model.model_json_schema())}"
     )
+    content: str | list = prompt
+    if picture:
+        media_type, data = picture
+        content = [
+            {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": base64.standard_b64encode(data).decode("ascii")}},
+            {"type": "text", "text": prompt},
+        ]
     response = client.beta.messages.create(
         model=MODEL,
         max_tokens=max_tokens,
@@ -201,7 +209,7 @@ def _call_json(client: anthropic.Anthropic, user: str, model: type[BaseModel], e
         fallbacks="default",
         output_config={"effort": effort},
         system=system,
-        messages=[{"role": "user", "content": prompt}],
+        messages=[{"role": "user", "content": content}],
     )
     if response.stop_reason == "refusal":
         raise StyleError("Claude declined this request")

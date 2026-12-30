@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Character, CustomObject, Lyrics, Section } from "../../shared/types";
-import { type Board, directionMoved, nextId } from "./board";
+import { type Board, MAX_CAST, directionMoved, nextId } from "./board";
 import { placeById, placePicture } from "./locations";
 import { Select } from "./Select";
 import { Tabs } from "./Tabs";
 import { fmtClock, fmtRange } from "./time";
-import { ACCESSORIES, AGES, EXPRESSIONS, GENDERS, HAIRS, HATS, HELD, ILLUSTRATIONS, OBJECT_SIZES, OUTFITS, SYMBOLS, legacyGender, words } from "./vocab";
+import { ACCESSORIES, AGES, EXPRESSIONS, FACE, GENDERS, HAIRS, HATS, HELD, ILLUSTRATIONS, OBJECT_SIZES, OUTFITS, SYMBOLS, legacyGender, words } from "./vocab";
 
 type Props = {
   board: Board;
@@ -17,6 +17,7 @@ type Props = {
   hidden: boolean;
   onShowScenes: () => void;
   hasKey: boolean;
+  onAddKey: () => void;
   selected: number;
   onSelect: (i: number) => void;
   onShow: (seconds: number) => void;
@@ -34,7 +35,6 @@ const NEW_CHARACTER = (id: string): Character => ({
   colors: { body: "#e0b090", hair: "#2a1a14", top: "#4a5a6a", bottom: "#222a44", accent: "#8a5a3a" },
 });
 const NEW_OBJECT = (id: string): CustomObject => ({ id, name: "", description: "", size: "medium" });
-const MAX_CAST = 6;
 const MAX_OBJECTS = 8;
 const svgSrc = (svg: string) => `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 
@@ -62,7 +62,7 @@ export function StoryPanel(props: Props) {
           disabled={board.working || !hasKey}
           title={hasKey ? "" : "Add your Claude API key in the video settings first"}
           onClick={() => {
-            if (planned && !window.confirm("Plan every scene again? This replaces the cast, scenes and shots you have now.")) return;
+            if (planned && !window.confirm("Plan every scene again? This replaces the scenes and shots you have now, and the cast except for characters marked Keep.")) return;
             void board.generate();
           }}
         >
@@ -78,7 +78,7 @@ export function StoryPanel(props: Props) {
       )}
       <Tabs label="Story" value={shown} tabs={tabs} onChange={setTab} />
       {shown === "scenes" && <Scenes {...props} />}
-      {shown === "cast" && <Cast board={board} filmed={filmed} />}
+      {shown === "cast" && <Cast board={board} filmed={filmed} hasKey={hasKey} onAddKey={props.onAddKey} />}
       {shown === "objects" && <Objects board={board} />}
       {shown === "lines" && <Lines {...props} />}
     </>
@@ -118,8 +118,9 @@ function Scenes({ board, sections, directions, filmed, selected, onSelect }: Pro
   );
 }
 
-function Cast({ board, filmed }: { board: Board; filmed: boolean }) {
+function Cast({ board, filmed, hasKey, onAddKey }: { board: Board; filmed: boolean; hasKey: boolean; onAddKey: () => void }) {
   const { cast, working } = board;
+  const photo = useRef<HTMLInputElement>(null);
   return (
     <>
       {cast.length === 0 && <p className="hint">Nobody yet. Plan the scenes, or add someone yourself.</p>}
@@ -134,6 +135,7 @@ function Cast({ board, filmed }: { board: Board; filmed: boolean }) {
                 <button className="btn btn-ghost btn-small" onClick={() => board.removeCharacter(c.id)}>Remove</button>
               </div>
               {c.description && <p className="hint">{c.description}</p>}
+              <label className="hint" title="Plan again writes a new cast, but leaves this character as they are"><input type="checkbox" checked={c.keep ?? false} onChange={(e) => set({ keep: e.target.checked })} /> Keep when planning again</label>
               <div className="fields">
                 <label>Gender <Select value={c.gender ?? legacyGender(c.hair, c.outfit)} options={GENDERS} onChange={(v) => set({ gender: v })} /></label>
                 {filmed && <label>Age <Select value={c.age ?? "young"} options={AGES} onChange={(v) => set({ age: v })} /></label>}
@@ -157,6 +159,7 @@ function Cast({ board, filmed }: { board: Board; filmed: boolean }) {
                   );
                 })}
               </div>
+              {filmed && <Face character={c} onChange={(face) => set({ face })} />}
               {!filmed && (
                 <div className="row tight">
                   <span className="hint">{c.svg ? "Has its own drawing" : "Built-in figure"}</span>
@@ -167,8 +170,50 @@ function Cast({ board, filmed }: { board: Board; filmed: boolean }) {
           );
         })}
       </div>
-      {cast.length < MAX_CAST && <button className="btn btn-secondary btn-small" onClick={() => board.update((cur) => ({ ...cur, cast: [...(cur.cast ?? []), NEW_CHARACTER(nextId("char", cur.cast ?? []))] }))}>Add a character</button>}
+      {cast.length < MAX_CAST && (
+        <>
+          <div className="row tight">
+            <button className="btn btn-secondary btn-small" onClick={() => board.update((cur) => ({ ...cur, cast: [...(cur.cast ?? []), NEW_CHARACTER(nextId("char", cur.cast ?? []))] }))}>Add a character</button>
+            <button className="btn btn-secondary btn-small" disabled={working || !hasKey} onClick={() => photo.current?.click()}>{board.busy === "photo" ? "Looking at the photo…" : "Create from photo…"}</button>
+            <input
+              ref={photo}
+              type="file"
+              aria-label="Photo of a person"
+              accept="image/jpeg,image/png,image/webp"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                // Cleared so choosing the same photo again still counts as a change.
+                e.target.value = "";
+                if (f) void board.addFromPhoto(f);
+              }}
+            />
+          </div>
+          {!hasKey && (
+            <p className="card notice">
+              Create from photo needs your Claude API key, and this browser doesn't have one saved. <button className="btn btn-secondary btn-small" onClick={onAddKey}>Add the key</button>
+            </p>
+          )}
+          <p className="hint">From a photo, Claude picks the closest hair, colours, clothes{filmed ? " and face shape" : ""}: a resemblance, not an exact likeness. The photo is sent to Claude with your key and isn't saved in the project. Use photos of people who are fine with that.</p>
+        </>
+      )}
     </>
+  );
+}
+
+/** The face in a film. Left alone, everyone's differs a little by itself; setting any of it fixes the whole shape. */
+function Face({ character, onChange }: { character: Character; onChange: (face: Character["face"]) => void }) {
+  const { face } = character;
+  return (
+    <details>
+      <summary>Face shape{face ? "" : " (natural variation)"}</summary>
+      <div className="fields">
+        {FACE.map(([k, name, low, high]) => (
+          <label key={k} title={`${low} to ${high}`}>{name} <input type="range" min={-1} max={1} step={0.05} value={face?.[k] ?? 0} aria-valuetext={`${face?.[k] ?? 0}, from ${low} to ${high}`} onChange={(e) => onChange({ ...face, [k]: Number(e.target.value) })} /></label>
+        ))}
+      </div>
+      {face && <button className="btn btn-ghost btn-small" onClick={() => onChange(null)}>Back to natural variation</button>}
+    </details>
   );
 }
 

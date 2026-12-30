@@ -1,5 +1,5 @@
 import { getApiKey } from "./apiKey";
-import type { AnalysisData, Lyrics, Meta, Pictures, ProcessStatus, Project, ProjectSummary, RealismStatus, RenderStatus, SceneRedo, SectionEdit, SectionsApplied, Settings, Storyboard, StylePlan, StyleSection } from "../../shared/types";
+import type { AnalysisData, Character, Lyrics, Meta, Pictures, ProcessStatus, Project, ProjectSummary, RealismStatus, RenderStatus, SceneRedo, SectionEdit, SectionsApplied, Settings, Storyboard, StylePlan, StyleSection } from "../../shared/types";
 
 const BASE = "/api";
 
@@ -131,6 +131,13 @@ export const saveStoryboard = async (id: string, board: Storyboard): Promise<Sto
 export const generateStoryboard = async (id: string): Promise<Storyboard> => json(await claudeRequest(`${BASE}/projects/${id}/storyboard/generate`, { method: "POST" }));
 export const regenerateScene = async (id: string, index: number): Promise<SceneRedo> =>
   json(await claudeRequest(`${BASE}/projects/${id}/storyboard/scenes/${index}/regenerate`, { method: "POST" }));
+
+/** A cast member who resembles the person in a photo. The server passes the photo to Claude and keeps nothing of it. */
+export async function characterFromPhoto(photo: Blob): Promise<Character> {
+  const form = new FormData();
+  form.append("photo", photo, "photo.jpg");
+  return json(await claudeRequest(`${BASE}/characters/from-photo`, { method: "POST", body: form }));
+}
 
 export async function startIllustration(id: string, target?: { scenes?: number[]; characters?: string[]; objects?: string[] }): Promise<ProcessStatus> {
   const q = new URLSearchParams();

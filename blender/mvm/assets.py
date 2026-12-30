@@ -15,7 +15,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-from . import clips
+from . import clips, faces
 
 ROOT = Path(os.environ.get("MUSIC_VIDEO_MAKER_ASSETS") or Path(__file__).resolve().parents[1] / "assets")
 MPFB = ROOT / "body"
@@ -48,7 +48,7 @@ UNITS = (
     "eyebrows-left-down", "eyebrows-right-down", "eyebrows-left-inner-up", "eyebrows-right-inner-up", "eyebrows-left-up", "eyebrows-right-up",
     "mouth-open", "mouth-corner-puller", "mouth-depression", "mouth-elevation", "mouth-pursing", "mouth-retraction", "mouth-compression", "mouth-part-later",
 )
-TARGETS = _macro + _face + [f"expression/units/caucasian/{u}" for u in UNITS]
+TARGETS = list(dict.fromkeys([*_macro, *_face, *faces.TARGETS, *(f"expression/units/caucasian/{u}" for u in UNITS)]))
 # Parts of the people pack that are used (the rest of the zip is not unpacked).
 KEEP = ("clothes/", "hair/", "skins/young", "skins/middleage", "skins/old", "eyes/", "eyebrows/eyebrow00", "eyebrows/eyebrow01", "eyelashes/eyelashes01", "eyelashes/eyelashes02", "teeth/teeth_base")
 
@@ -99,12 +99,22 @@ def _all(jobs, progress=None) -> None:
                 progress((n + 1) / len(futures))
 
 
+def _target_jobs(names) -> list[tuple[str, Path]]:
+    return [(f"{MPFB_URL}targets/{t}.target.gz", MPFB / "targets" / f"{t}.target.gz") for t in names]
+
+
+def fetch_faces(cast) -> None:
+    """The few small files a chosen face needs, for packs installed before faces could be chosen; nothing to do otherwise."""
+    if any(c.get("face") for c in cast):
+        _all(_target_jobs(faces.TARGETS))
+
+
 def fetch_core(progress=lambda stage, p: None) -> None:
     """People and motion. Safe to run again: what is already there is kept."""
     if ready():
         return
     jobs = [(MPFB_URL + "3dobjs/base.obj", MPFB / "base.obj"), (MPFB_URL + "rigs/standard/rig.cmu_mb.json", MPFB / "rig.json"), (MPFB_URL + "rigs/standard/weights.cmu_mb.json", MPFB / "weights.json")]
-    jobs += [(f"{MPFB_URL}targets/{t}.target.gz", MPFB / "targets" / f"{t}.target.gz") for t in TARGETS]
+    jobs += _target_jobs(TARGETS)
     _all(jobs, lambda p: progress("Downloading anatomy", 0.1 * p))
     from . import mocap  # numpy only when there is motion to read
 
