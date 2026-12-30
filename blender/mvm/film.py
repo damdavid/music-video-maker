@@ -31,6 +31,16 @@ LIGHTING = {
 }
 CROWD_TOPS = ("#4b5563", "#6b4f3a", "#374151", "#7c2d2d", "#475e52", "#8b8378", "#1f2937", "#5b4a6b")
 CROWD_SKIN = ("#e3b28e", "#c98f68", "#8d5a3b", "#5b3a28", "#efc8a8")
+# The colours of the people behind, by the range chosen for the scene: their clothes, and their belts, sashes and ties.
+CROWD_COLORS = {
+    "muted": (CROWD_TOPS, ("#8b8378", "#6b4f3a", "#4b5563")),
+    "earthy": (("#7a5a3c", "#8c6f4e", "#6b4a2f", "#a08660", "#5e5136", "#85532f"), ("#4a3423", "#9c7a4a", "#6e2f22")),
+    "dark": (("#1c1e24", "#26221f", "#1b2430", "#2b1d22", "#20291f", "#17171a"), ("#3a3a40", "#4a3423", "#2c3444")),
+    "pale": (("#e4ddcf", "#d3c8b4", "#ece8e0", "#c9cfd2", "#dccfbd", "#cdbfa6"), ("#a58d68", "#8d9aa3", "#b59f86")),
+    "warm": (("#8c2f22", "#b0602a", "#a87a2c", "#7d2a35", "#9c4a34", "#c08a4a"), ("#d0a050", "#5a1f1c", "#e0c79a")),
+    "cool": (("#27466b", "#2f6470", "#41557f", "#2f5a4c", "#5a5b86", "#6c8aa0"), ("#a9bcc8", "#1f2f47", "#7f9a94")),
+    "bright": (("#c8322b", "#e0a21c", "#1f74b8", "#2c9a5b", "#c2407f", "#e06a25"), ("#f0e6d0", "#20304f", "#e8c23a")),
+}
 PROP_MODELS = {"lamp": "street_lamp_01", "tree": "tree_small_02", "suitcase": "vintage_suitcase", "campfire": "stone_fire_pit"}
 CHAIR = "painted_wooden_chair_01"
 STOOL = "wooden_stool_01"
@@ -122,7 +132,7 @@ class Film:
         self.place = places.Place(scene, location, tod, weather, view, style["lift"], style.get("dark", 0.0))
         for frame, x, y in cam["stands"]:
             self.place.stand_at(frame, x, y)
-        self._crowd(crowd_n, cast, action, intensity, location, a, seed, rng, cam)
+        self._crowd(crowd_n, spec, cast, action, intensity, location, a, seed, rng, cam)
         emit(0.8)
         self._furnish(spec, cast, location, rng)
         self._lights(style, cam, pulse)
@@ -167,7 +177,7 @@ class Film:
             hat = ch.get("hat") if worn.get("hat") is None else (None if worn["hat"] == "none" else worn["hat"])
             accessories = ch.get("accessories") or [] if worn.get("accessories") is None else worn["accessories"]
             h = HEIGHT[gender] * (ch.get("build") or 1.0)
-            who = Human(f"p{j}", ch.get("colors") or DEFAULT_COLORS, hair, outfit, gender, h, hat=hat, accessories=accessories, age=ch.get("age") or "young", seed=zlib.crc32(c["character_id"].encode()), face=ch.get("face"))
+            who = Human(f"p{j}", ch.get("colors") or DEFAULT_COLORS, hair, outfit, gender, h, hat=hat, accessories=accessories, age=ch.get("age") or "young", seed=zlib.crc32(c["character_id"].encode()), face=ch.get("face"), seated=c.get("action") == "sit")
             action = c.get("action", "idle")
             sign = 1.0 if (c.get("facing") or "right") == "right" else -1.0
             target = c.get("looks_at")
@@ -220,6 +230,8 @@ class Film:
             clip = mocap.load(assets.MOTION / f"{take}.npz")
             since = t - a
             p = perform.play(clip, sk, since, clips.CLIPS[take][3], action, self.beat_len, offset=phase, speed=lead_speed if action in filmplan.MOVERS else None)
+            if take == "sit_ground":
+                perform.sit_down(p, sk, H)
             place = np.zeros((n, 3))
             place[:, 0], place[:, 1] = o["x"], o["y"]
             if action in filmplan.MOVERS:
@@ -306,40 +318,122 @@ class Film:
             for k, f in enumerate(self.f):
                 who.hold(int(f), o["holding"][k])
 
-    def _crowd(self, count: int, cast: list[dict], action: str, intensity: float, location: dict, a: float, seed: int, rng, cam: dict) -> None:
+    def _crowd(self, count: int, spec: dict, cast: list[dict], action: str, intensity: float, location: dict, a: float, seed: int, rng, cam: dict) -> None:
         if not count:
             return
         moving = action in filmplan.MOVERS
         span = np.ptp(cast[0]["place"][:, 0] + cast[0]["p"].hips[:, 1] * 0) if cast else 0.0
         reach = (abs(cast[0]["hips"][-1, 0] - cast[0]["hips"][0, 0]) / 2 if moving and cast else 0.0) + span
         deep = (1.9, 4.2) if location["setting"] == "room" else (2.2, 6.5)
+        # What the scene asks of them; its own dice, so a scene that asks for nothing looks as it always did.
+        worn, asked, attention = spec.get("crowd_outfits") or [], spec.get("crowd_action"), spec.get("crowd_attention")
+        look = random.Random(seed + 31)
+        colours = CROWD_COLORS.get(spec.get("crowd_colors") or "")
+        order = look.sample(worn, len(worn))
+        n_t = len(self.t)
+        people = []
         for n in range(count):
             gender = "female" if rng.random() < 0.5 else "male"
             colors = dict(body=rng.choice(CROWD_SKIN), hair=rng.choice(("#1d1512", "#3b2618", "#6b4a2c", "#8a8580")), top=rng.choice(CROWD_TOPS), bottom=rng.choice(("#22262f", "#2f3a52", "#3a332c")), accent="#c8c0b0")
-            who = Human(f"x{n}", colors, rng.choice(("short", "long", "bun") if gender == "female" else ("short",)), rng.choice(("tee", "hoodie", "jacket", "tee")), gender, HEIGHT[gender] * rng.uniform(0.95, 1.04), age=rng.choice(("young", "young", "middle", "old")), seed=seed + 31 * n, detail=0)
+            hair, outfit = rng.choice(("short", "long", "bun") if gender == "female" else ("short",)), rng.choice(("tee", "hoodie", "jacket", "tee"))
+            height, age = rng.uniform(0.95, 1.04), rng.choice(("young", "young", "middle", "old"))
+            hat = None
+            if colours:
+                colors["top"], colors["accent"] = look.choice(colours[0]), look.choice(colours[1])
+            if order:
+                outfit = order[n % len(order)]  # an even mix, however few they are
+                if outfit == "dress" and gender == "male":
+                    gender, hair = "female", look.choice(("long", "bun"))
+                if outfit == "armor":
+                    hat = "helmet"
+                    hair = "short"
+                    colors["accent"], colors["bottom"] = look.choice(("#8a5a30", "#7d5a3a", "#94703f")), look.choice(("#3a2519", "#4a3021", "#2c2019"))
+                    if not colours:
+                        colors["top"] = look.choice(("#6e2a24", "#7a3b2a", "#5f2f2b"))
+            who = Human(f"x{n}", colors, hair, outfit, gender, HEIGHT[gender] * height, hat=hat, age=age, seed=seed + 31 * n, detail=0, seated=asked == "sit")
             does = rules.crowd_action(intensity, rng.random(), False)
             if moving:
                 does = "walk" if rng.random() < 0.7 else "idle"
-            take = clips.take_for(does, None, seed + 7 * n)
-            clip = mocap.load(assets.MOTION / f"{take}.npz")
-            since = self.t - a
-            p = perform.play(clip, who.sk, since, clips.CLIPS[take][3], does, self.beat_len, offset=rng.uniform(0, 6))
-            x = -(3.4 + reach) + 2 * (3.4 + reach) * (n + rng.uniform(0.2, 0.8)) / count
-            y = rng.uniform(*deep)
-            sign = rng.choice((-1, 1))
-            place = np.zeros((len(self.t), 3))
-            place[:, 0], place[:, 1] = x, y
-            if does in filmplan.MOVERS:
-                yaw = math.radians(90 * sign)
-                speed = perform.pace(p, since[-1] - since[0])
-                place[:, 0] -= sign * speed * (since[0] + since[-1]) / 2
-                p.hips[:, 1] -= speed * since[0]
-            else:
-                yaw = math.atan2(-x, y) * 0.8 + rng.uniform(-0.4, 0.4)
-            for side in ("Left", "Right"):
-                perform.curl(p, who.sk, side, 0.25)
+            does = asked or does
+            people.append(self._behind(n, count, who, does, attention, cast, moving, reach, deep, location, a, seed, rng, look, people))
+        middle = cast[0]["head"] if cast else np.tile([0.0, 0.0, 1.6], (n_t, 1))
+        for n, o in enumerate(people):
+            target = None
+            if attention == "lead":
+                target = middle
+            elif attention == "camera":
+                target = cam["pos"]
+            elif attention == "own" and o["does"] not in filmplan.MOVERS:
+                near = min((q for q in people if q is not o), key=lambda q: np.hypot(q["x"] - o["x"], q["y"] - o["y"]), default=None)
+                if near is not None and n % 3 != 2 and near["does"] not in filmplan.MOVERS and np.hypot(near["x"] - o["x"], near["y"] - o["y"]) < 2.6:
+                    target = near["head"]
+                else:  # lost in thought
+                    target = o["head"] + np.array([math.sin(o["yaw"]) * 2, -math.cos(o["yaw"]) * 2, -0.7])
+            p, who, yaws = o["p"], o["who"], np.full(n_t, o["yaw"])
+            eyes = np.zeros((n_t, 2))
+            if target is not None:
+                own = direct.to_own(np.asarray(target), yaws, o["place"])
+                seen = np.abs(np.arctan2(own[:, 0] - p.hips[:, 0], -(own[:, 1] - p.hips[:, 1]))) < 1.5
+                own = np.where(seen[:, None], own, p.hips + np.array([0.0, -4.0, 0.6 * who.h]))
+                eyes = direct.gaze(p, who.sk, own, o["does"], self.t, 1.7 * n, 0.85)
             direct.settle(p, who.sk)
-            who.animate(int(self.f[0]), p, np.zeros((len(self.t), 2)), {}, place, np.full(len(self.t), yaw))
+            who.animate(int(self.f[0]), p, eyes, {}, o["place"], yaws)
+        self._crowd_seats(people, location)
+
+    def _behind(self, n: int, count: int, who, does: str, attention: str | None, cast: list[dict], moving: bool, reach: float, deep: tuple, location: dict, a: float, seed: int, rng, look, people: list[dict]) -> dict:
+        """One of the people behind: how they move, where they are and which way they face."""
+        soft = location["setting"] in ("field", "shore", "forest")
+        take = "sit_ground" if does == "sit" and soft else clips.take_for(does, None, seed + 7 * n)
+        clip = mocap.load(assets.MOTION / f"{take}.npz")
+        since = self.t - a
+        phase = rng.uniform(0, 6)
+        p = perform.play(clip, who.sk, since, clips.CLIPS[take][3], does, self.beat_len, offset=phase)
+        if take == "sit_ground":
+            perform.sit_down(p, who.sk, who.h)
+        x = -(3.4 + reach) + 2 * (3.4 + reach) * (n + rng.uniform(0.2, 0.8)) / count
+        y = rng.uniform(*deep)
+        sign = rng.choice((-1, 1))
+        place = np.zeros((len(self.t), 3))
+        lead = cast[0]["hips"].mean(0) if cast else np.zeros(3)
+        if does in filmplan.MOVERS:
+            if attention == "lead" and moving:  # they go along with the lead
+                sign = 1 if cast[0]["hips"][-1, 0] >= cast[0]["hips"][0, 0] else -1
+            yaw = math.radians(90 * sign)
+            speed = perform.pace(p, since[-1] - since[0])
+            place[:, 0] -= sign * speed * (since[0] + since[-1]) / 2
+            p.hips[:, 1] -= speed * since[0]
+        else:
+            yaw = math.atan2(-x, y) * 0.8 + rng.uniform(-0.4, 0.4)
+            if attention == "lead":
+                yaw = math.atan2(lead[0] - x, y - lead[1]) + look.uniform(-0.25, 0.25)
+            elif attention == "own":
+                yaw = look.uniform(-math.pi, math.pi) if does != "sit" else yaw + look.uniform(-0.6, 0.6)
+                near = min(people, key=lambda q: np.hypot(q["x"] - x, q["y"] - y), default=None)
+                if n % 3 == 1 and near is not None and near["does"] not in filmplan.MOVERS and does != "sit":  # two of them talk together
+                    x, y = near["x"] + look.choice((-1, 1)) * look.uniform(0.8, 1.0), near["y"] + look.uniform(-0.3, 0.3)
+                    yaw = math.atan2(near["x"] - x, y - near["y"])
+                    near["yaw"] = math.atan2(x - near["x"], near["y"] - y) + look.uniform(-0.3, 0.3)
+        if does == "sit" and location["setting"] in ("city", "road") and n % 2 and people:  # two to a bench
+            yaw = people[-1]["yaw"]
+            x, y = people[-1]["x"] + 0.62 * math.cos(yaw), people[-1]["y"] + 0.62 * math.sin(yaw)
+        place[:, 0] += x
+        place[:, 1] += y
+        direct.gesture(p, who.sk, who.h, does, self.t, since if len(self.t) > 2 * self.fps else since + 9, self.energy, phase)
+        for side in ("Left", "Right"):
+            perform.curl(p, who.sk, side, 0.25)
+        yaws = np.full(len(self.t), yaw)
+        joints = p.joints(who.sk)
+        return dict(who=who, does=does, p=p, sk=who.sk, h=who.h, x=x, y=y, yaw=yaw, place=place, soft=soft,
+                    hips=direct.to_world(joints[:, 0], yaws, place), head=direct.to_world(joints[:, who.sk.index("Head")], yaws, place) + np.array([0, 0, 0.075 * who.h]))
+
+    def _crowd_seats(self, people: list[dict], location: dict) -> None:
+        sitters = [o for o in people if o["does"] == "sit" and not o["soft"]]
+        if location["setting"] in ("city", "road"):
+            for k in range(0, len(sitters), 2):
+                self._seat(None, sitters[k : k + 2])
+        else:
+            for o in sitters:
+                self._seat(CHAIR if location["setting"] == "room" else STOOL, [o])
 
     # ------------------------------------------------------------------ camera
 

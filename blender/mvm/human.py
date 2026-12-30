@@ -118,11 +118,12 @@ def relax_hands(v: np.ndarray, base) -> np.ndarray:
 class Human:
     """The same handles as figure.Figure for what is worn and carried, with motion coming from a Performance."""
 
-    def __init__(self, name: str, colors: dict, hair: str, outfit: str, gender: str, height: float, hat: str | None = None, accessories=(), age: str = "young", seed: int | None = None, detail: int = 1, face: dict | None = None):
+    def __init__(self, name: str, colors: dict, hair: str, outfit: str, gender: str, height: float, hat: str | None = None, accessories=(), age: str = "young", seed: int | None = None, detail: int = 1, face: dict | None = None, seated: bool = False):
         self.name, self.h, self.gender, self.outfit = name, height, gender, outfit
         self.hat = hat
+        self.seated = seated  # for the whole scene: long skirts then lie over the knees
         self.real = True  # wearables pick cloth and closer-fitting parts for a lifelike figure
-        skirted = outfit == "robe" or (outfit == "dress" and gender == "female")
+        skirted = outfit in ("robe", "armor") or (outfit == "dress" and gender == "female")
         self.detail = detail  # 0 for background people: no expressions, no smoothing
         base = mhdata.load_base(assets.MPFB)
         seed = zlib.crc32(name.encode()) if seed is None else seed
@@ -152,7 +153,7 @@ class Human:
         hidden = set(shoe.hides) | (set(clothes.hides) if clothes else set())
         if skirted:  # a top from the garment, a skirt cut from the body's own; bare legs show below it
             z = self.place(v)[:, 2] / height
-            hidden = {i for i in hidden if z[i] > 0.5 or i in set(shoe.hides.tolist())} | {int(i) for i in np.nonzero((z[:BODY_VERTS] > (0.13 if outfit == "robe" else 0.31)) & (z[:BODY_VERTS] < 0.56))[0] if self.weights[i, self._arm_bones].sum() < 0.3}
+            hidden = {i for i in hidden if z[i] > 0.5 or i in set(shoe.hides.tolist())} | {int(i) for i in np.nonzero((z[:BODY_VERTS] > {"robe": 0.13, "armor": 0.385}.get(outfit, 0.31)) & (z[:BODY_VERTS] < 0.56))[0] if self.weights[i, self._arm_bones].sum() < 0.3}
         skin = self._skin(gender, age, dark, colors["body"], rng)
         self._mesh("body", base.obj, v, self.weights, skin, units, keep=lambda f, g: g == "body" and not all(i in hidden for i in f))
         eye = self._eye(rng, dark)
@@ -170,8 +171,8 @@ class Human:
         self._fitted("shoes", shoe, self._shoe_mat(shoes, colors), {})
 
         self._handles()
-        if outfit in ("armor",):
-            wear.add_outfit_details(self, outfit, colors)
+        if outfit == "armor":
+            self._armor(colors)
         if hat in ("cowboy", "sun_hat"):
             folder = assets.PEOPLE / "clothes" / "fedora01"
             self._fitted("hat", _garment("clothes", "fedora01"), materials.garment(f"{self.name}-hat", {"color": next(folder.glob("*diffuse*"))}, colors["accent"], None), {})
@@ -270,11 +271,11 @@ class Human:
 
     def _cut_garment(self, outfit: str, colors: dict) -> None:
         """The skirts of dresses, robes and long coats, cut from the body's helper surface and eased off the skin."""
-        if outfit not in ("dress", "robe", "coat") or (outfit == "dress" and self.gender == "male"):
+        if outfit not in ("dress", "robe", "coat", "armor") or (outfit == "dress" and self.gender == "male"):
             return
         base = mhdata.load_base(assets.MPFB)
         long = outfit == "robe"
-        cloth = materials.cloth(f"{self.name}-{outfit}", colors["top"], 0.85)
+        cloth = materials.cloth(f"{self.name}-{outfit}", colors["top"], 0.85)  # a soldier's tunic, under the strips
         v = self.verts.copy()
         ids = sorted({i for f, g in zip(base.obj.faces, base.obj.groups) if g == "helper-skirt" for i in f})
         # Ease the cloth outward along the surface so it hangs rather than clings.
@@ -285,10 +286,10 @@ class Human:
                 for i in f:
                     normal[i] += n
         normal[ids] /= np.maximum(np.linalg.norm(normal[ids], axis=1, keepdims=True), 1e-9)
-        ease = {"dress": 0.05, "robe": 0.12, "coat": 0.22}[outfit]
+        ease = {"dress": 0.05, "robe": 0.12, "coat": 0.22, "armor": 0.1}[outfit]
         v[ids] += normal[ids] * ease
         z = lambda f: self.place(v[list(f)])[:, 2].mean() / self.h
-        hem = {"dress": 0.27, "robe": 0.06, "coat": 0.33}[outfit]
+        hem = {"dress": 0.27, "robe": 0.06, "coat": 0.33, "armor": 0.37}[outfit]
         edge = np.arange(*SKIRT)
         low = self.place(v[edge])[:, 2]
         v[edge, 2] += np.maximum(hem * self.h - low, 0) / self.scale  # a straight hem
@@ -298,16 +299,7 @@ class Human:
             return False
 
         weights = self.weights.copy()
-        # A skirt follows the hips more the higher it is, and both legs near the hem, so a stride opens it without tearing it.
-        sk = self.sk
-        for i in range(*SKIRT):
-            down = max(0.0, min(1.0, (0.53 - self.place(v[i : i + 1])[0, 2] / self.h) / 0.14))
-            side = max(0.0, min(1.0, 0.5 + v[i, 0] / 1.1))
-            side = side * side * (3 - 2 * side)
-            w = np.zeros(weights.shape[1])
-            w[sk.index("Hips")] = 1 - down
-            w[sk.index("LeftUpLeg")], w[sk.index("RightUpLeg")] = down * side, down * (1 - side)
-            weights[i] = w
+        weights[edge] = self._skirt_weights(v[edge])
         o = self._mesh(outfit, base.obj, v, weights, cloth, {}, keep=keep)
         thick = o.modifiers.new("thick", "SOLIDIFY")
         thick.thickness, thick.offset = 0.004, 1.0
@@ -315,6 +307,108 @@ class Human:
             sash = materials.cloth(f"{self.name}-sash", colors["accent"], 0.8)
             wear_z = 0.075
             self._sash = (sash, wear_z)
+        if outfit == "armor":
+            self._strips(v[edge][low >= hem * self.h], hem, colors["bottom"])
+
+    def _skirt_weights(self, v: np.ndarray) -> np.ndarray:
+        """A skirt follows the hips more the higher it is, and both legs near the hem, so a stride opens it without tearing it."""
+        sk = self.sk
+        down = np.clip((0.53 - self.place(v)[:, 2] / self.h) / 0.14, 0, 1)
+        side = np.clip(0.5 + v[:, 0] / 1.1, 0, 1)
+        side = side * side * (3 - 2 * side)
+        w = np.zeros((len(v), self.weights.shape[1]))
+        w[:, sk.index("Hips")] = 1 - down
+        shin = np.clip((0.33 - self.place(v)[:, 2] / self.h) / 0.1, 0, 1) if self.seated else 0.0 * down
+        for bone, k in (("Left", side), ("Right", 1 - side)):
+            w[:, sk.index(f"{bone}UpLeg")], w[:, sk.index(f"{bone}Leg")] = down * k * (1 - shin), down * k * shin
+        return w
+
+    # ------------------------------------------------------------------ armour
+
+    def _made(self, part: str, points: np.ndarray, faces: list, weights: np.ndarray, mat, thick: float, smooth: bool = True):
+        """A piece of our own making, moving with the body. Points are in the base mesh's own units."""
+        obj = mhdata.Obj(points, np.zeros((1, 2)), faces, [(0,) * len(f) for f in faces], ["made"] * len(faces))
+        o = self._mesh(part, obj, points, weights, mat, {}, smooth=smooth)
+        solid = o.modifiers.new("thick", "SOLIDIFY")
+        solid.thickness, solid.offset = thick * self.h, 1.0
+        return o
+
+    def _strips(self, skirt: np.ndarray, hem: float, color: str) -> None:
+        """The leather strips over a soldier's tunic: two overlapping rows lying on the skirt's own shape."""
+        unit = self.h / self.scale  # one height, in the base mesh's units
+        z = self.place(skirt)[:, 2] / self.h
+        middle = np.array([0.0, (skirt[:, 1].max() + skirt[:, 1].min()) / 2])
+        turn = np.linspace(-np.pi, np.pi, 145)
+        levels = np.linspace(0.58, hem + 0.02, 8)
+        rings = []
+        for at in levels:
+            near = skirt[np.abs(z - at) < 0.022][:, :2] - middle
+            order = np.argsort(np.arctan2(near[:, 1], near[:, 0]))
+            a, d = np.arctan2(near[order, 1], near[order, 0]), np.linalg.norm(near[order], axis=1)
+            rings.append(np.interp(turn, a, d, period=2 * np.pi))
+        # Never narrower lower down, so the strips hang instead of tucking in.
+        rings = np.maximum.accumulate(np.array(rings), 0)
+        lift = lambda at: at * unit + skirt[0, 2] - z[0] * unit
+        for row, (count, out, end) in enumerate(((18, 0.004, 0.0), (18, 0.0085, 0.028))):
+            points, faces, centres = [], [], []
+            for k in range(count):
+                mid = -np.pi + 2 * np.pi * (k + 0.5 * row) / count
+                half = 0.86 * np.pi / count
+                first = len(points)
+                for i, at in enumerate(levels):
+                    low = at if i < len(levels) - 1 else at + 0.004
+                    for u in (-1.0, 0.0, 1.0):
+                        a = mid + u * half * (0.8 if i == len(levels) - 1 else 1.0)
+                        d = np.interp((a + np.pi) % (2 * np.pi) - np.pi, turn, rings[i]) + out * unit
+                        drop = end * i / (len(levels) - 1) + (0.0 if u or i < len(levels) - 1 else -0.004)
+                        points.append([middle[0] + d * np.cos(a), middle[1] + d * np.sin(a), lift(low + drop)])
+                        centres.append(np.cos(mid) * np.interp(mid % (2 * np.pi) - (2 * np.pi if mid % (2 * np.pi) > np.pi else 0), turn, rings[i]))
+                for i in range(len(levels) - 1):
+                    for u in range(2):
+                        p = first + 3 * i + u
+                        faces.append((p, p + 3, p + 4, p + 1))
+            points = np.array(points)
+            # Each strip moves as one piece from side to side.
+            follow = points.copy()
+            follow[:, 0] = centres
+            mat = materials.principled(f"{self.name}-strips{row}", wear._shade(color, -8 * row), 0.6)
+            self._made(f"strips{row}", points, faces, self._skirt_weights(follow), mat, 0.0022, smooth=False)
+
+    def _plate(self, part: str, bones: tuple, lo: float, hi: float, out: float, mat, front: bool = False, bone: str | None = None) -> None:
+        """A plate shaped to the body: its own surface between two heights (or two places along a bone), lifted off the skin."""
+        base = mhdata.load_base(assets.MPFB)
+        v = self.verts[:BODY_VERTS].copy()
+        near = self.weights[:BODY_VERTS][:, [self.sk.index(b) for b in bones]].sum(1) > 0.5
+        if bone:
+            i = self.sk.index(bone)
+            start, axis = self.sk.head[i], self.sk.tail[i] - self.sk.head[i]
+            length = np.linalg.norm(axis)
+            axis = axis / length
+            along = (self.place(v) - start) @ axis / length
+            step = axis * length / self.scale
+        else:
+            along, step = self.place(v)[:, 2] / self.h, np.array([0.0, 0.0, self.h / self.scale])
+        normal = np.zeros_like(v)
+        faces = []
+        for f, g in zip(base.obj.faces, base.obj.groups):
+            if g != "body" or not near[list(f)].all():
+                continue
+            n = np.cross(v[f[1]] - v[f[0]], v[f[2]] - v[f[0]])
+            normal[list(f)] += n
+            if lo - 0.01 < along[list(f)].mean() < hi + 0.01 and not (front and n[1] / max(np.linalg.norm(n), 1e-9) > 0.55):
+                faces.append(tuple(f))
+        normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-9)
+        v += (np.clip(along, lo, hi) - along)[:, None] * step  # straight edges
+        v += normal * out * self.h / self.scale
+        self._made(part, v, faces, self.weights[:BODY_VERTS], mat, 0.003)
+
+    def _armor(self, colors: dict) -> None:
+        metal = materials.beaten_metal(f"{self.name}-plates", colors["accent"])
+        leather = materials.principled(f"{self.name}-belt", wear._shade(colors["bottom"], -12), 0.55)
+        self._plate("belt", ("Hips", "LowerBack", "Spine", "LHipJoint", "RHipJoint"), 0.565, 0.597, 0.0165, leather)
+        for side in ("Left", "Right"):
+            self._plate(f"greave{side}", (f"{side}Leg",), 0.075, 0.262, 0.004, metal, front=True)
+            self._plate(f"bracer{side}", (f"{side}ForeArm",), 0.3, 0.9, 0.004, metal, bone=f"{side}ForeArm")
 
     # ------------------------------------------------------------------ surfaces
 
@@ -386,13 +480,20 @@ class Human:
         if outfit == "armor":  # a cuirass shaped to the chest
             mats[0] = materials.beaten_metal(f"{self.name}-cuirass", colors["accent"])
         keep = None
-        if outfit == "robe" or (outfit == "dress" and self.gender == "female"):
-            mats[0] = materials.cloth(f"{self.name}-bodice", colors["top"], 0.85)
+        if outfit in ("robe", "armor") or (outfit == "dress" and self.gender == "female"):
+            if outfit == "armor":  # the tunic's sleeves come out from under the breastplate
+                arms = g.follow(self.weights)[:, [self.sk.index(n) for n in ("LeftArm", "RightArm")]].sum(1)
+                mats[2] = materials.cloth(f"{self.name}-sleeves", colors["top"], 0.85)
+                fm = [2 if k == 0 and arms[list(f)].mean() > 0.5 else k for f, k in zip(g.obj.faces, fm)]
+            else:
+                mats[0] = materials.cloth(f"{self.name}-bodice", colors["top"], 0.85)
             keep = {f: k != 1 for f, k in zip(g.obj.faces, fm)}
         self._fitted("clothes", g, mats, {}, face_mat=fm, **({"keep": lambda f, _: keep[f]} if keep else {}))
 
     def _shoe_mat(self, shoes: str, colors: dict):
         folder = assets.PEOPLE / "clothes" / shoes
+        if self.outfit == "armor":  # the shoe and its sock in one leather: a soldier's boot
+            return materials.principled(f"{self.name}-shoes", wear._shade("#4a3021", 0), 0.6)
         maps = {"color": folder / f"{shoes}_diffuse.png", "normal": folder / f"{shoes}_normal.png"}
         return materials.photo(f"{self.name}-shoes", {k: p for k, p in maps.items() if p.exists()}, 0.5)
 

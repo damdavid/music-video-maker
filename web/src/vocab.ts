@@ -1,4 +1,4 @@
-import type { Action, Age, BackgroundPreset, Character, SceneCharacter, Storyboard, StyleSection, CameraMotion, CustomObject, Expression, FaceShape, Hair, Look, LyricAnimation, Outfit, Placement, Quality, Setting, Settings, Shot, StyleEffort, TimeOfDay, TransitionIn, TypographyStyle, VisualMode, Weather } from "../../shared/types";
+import type { Action, Age, BackgroundPreset, Character, Scene, SceneCharacter, Storyboard, StyleSection, CameraMotion, CustomObject, Expression, FaceShape, Hair, Look, LyricAnimation, Outfit, Placement, Quality, Setting, Settings, Shot, StyleEffort, TimeOfDay, TransitionIn, TypographyStyle, VisualMode, Weather } from "../../shared/types";
 
 // Must match the Literals in backend/app/models.py; `satisfies` flags values the types don't allow.
 export const VISUAL_PRESETS = ["gradientFlow", "particleField", "spectrumRings", "geometricGrid", "tunnel", "waveformRibbon", "ripples", "halftoneBloom", "orbits"] as const satisfies readonly BackgroundPreset[];
@@ -21,6 +21,10 @@ export const OUTFITS = ["tee", "coat", "dress", "hoodie", "jacket", "suit", "ove
 export const HATS = ["cowboy", "beanie", "cap", "top_hat", "beret", "sun_hat", "helmet"] as const satisfies readonly NonNullable<Character["hat"]>[];
 export const ACCESSORIES = ["glasses", "sunglasses", "scarf", "headphones", "backpack"] as const satisfies readonly NonNullable<Character["accessories"]>[number][];
 export const GRADES = ["none", "warm", "cool", "faded", "noir", "vivid", "dream"] as const satisfies readonly NonNullable<StyleSection["grade"]>[];
+/** What the people behind can wear, do and look at; must match the `Crowd…` choices in backend/app/models.py. */
+export const CROWD_ACTIONS = ["idle", "walk", "run", "sit", "dance", "cheer", "jump", "wave", "cross_arms", "point", "look_up", "slump"] as const satisfies readonly NonNullable<Scene["crowd_action"]>[];
+export const CROWD_COLORS = ["muted", "earthy", "dark", "pale", "warm", "cool", "bright"] as const satisfies readonly NonNullable<Scene["crowd_colors"]>[];
+export const CROWD_ATTENTION = ["lead", "camera", "own"] as const satisfies readonly NonNullable<Scene["crowd_attention"]>[];
 /** Pictures that can pop up beside the lead at a lyric line; must match `Symbol` in backend/app/models.py. */
 export const SYMBOLS = ["heart", "star", "rose", "key", "door", "moon", "bird", "clock"] as const satisfies readonly NonNullable<NonNullable<Storyboard["cues"]>[number]["symbol"]>[];
 /** Ways two characters can touch; must match `ContactKind` in backend/app/models.py. */

@@ -14,6 +14,9 @@ from app.models import (
     Age,
     AnalysisData,
     ContactKind,
+    CrowdAction,
+    CrowdAttention,
+    CrowdColors,
     CustomObject,
     Expression,
     Gender,
@@ -191,6 +194,10 @@ class FilmScene(LooseScene):
     lighting: str = "natural"
     shots: list[LooseShot] = Field(default_factory=list, description="3 to 6 shots, in order")
     characters: list[FilmSceneCharacter] = Field(default_factory=list, description="At most 3")
+    crowd_outfits: list[str] = Field(default_factory=list, description="What the background people wear; leave empty for everyday clothes")
+    crowd_colors: str | None = None
+    crowd_action: str | None = None
+    crowd_attention: str | None = None
 
 
 class FilmRedo(BaseModel):
@@ -221,6 +228,7 @@ GENDERS, HAIRS, OUTFITS, HATS, ACCESSORIES = _words(Gender), _words(Hair), _word
 SETTINGS, TIMES, WEATHERS, PROPS = _words(Setting), _words(TimeOfDay), _words(Weather), _words(Prop)
 ACTIONS, EXPRESSIONS, PLACEMENTS, HELD, SYMBOLS = _words(Action), _words(Expression), _words(Placement), _words(Held), _words(Symbol)
 CONTACTS, SIZES = _words(ContactKind), _words(ObjectSize)
+CROWD_ACTIONS, CROWD_COLORS, CROWD_ATTENTION = _words(CrowdAction), _words(CrowdColors), _words(CrowdAttention)
 AGES, MANNERS, LIGHTINGS = _words(Age), _words(Manner), _words(Lighting)
 SHOT_SIZES, SHOT_ANGLES, SHOT_MOVES = _words(ShotSize), _words(ShotAngle), _words(ShotMove)
 
@@ -248,7 +256,7 @@ Rules:
 - Expressions (neutral, happy, sad, surprised, calm, determined): set one per character and scene; small feelings read as real. "moods" are lyric lines (numbered under "lyric_lines") where the lead's feeling turns; a few well-placed ones.
 - "holding": umbrella (in rain), suitcase (leaving), microphone or guitar (performing), flowers, lantern, book, phone, cup. Most scenes need none. Items at a lyric line go in "cues" with the line number; avoid "symbol".
 - With two or more people, "looks_at" says who someone looks at (an id in the scene, or "camera" to sing to the viewer). "contact" on ONE of a pair makes them touch: {"partner": id, "kind": hug, hold_hands, high_five or arm_around}. Use it once or twice in a film, where it matters.
-- "crowd" (0-8) puts other people in the background: streets, markets, stations and parties need some; set 0 for solitude.
+- "crowd" (0-8) puts other people in the background: streets, markets, stations and parties need some; set 0 for solitude. When there are some, make them belong to the story and its period: "crowd_outfits" (one or more outfits, mixed among them: robes for a biblical crowd, armor for an army; empty for everyday clothes today), "crowd_colors", "crowd_action" (what they all do; leave it out to let them follow the music) and "crowd_attention": lead (they watch the lead), camera, or own (minding their own business).
 - "props": real things in the place: bench, lamp, tree, suitcase, campfire, fence, signpost. A bench gives someone sitting outdoors a seat (without one, people in fields, woods and on beaches sit on the ground). Usually none.
 - "wear" changes a character's clothes for one scene when the story passes time or the weather turns (a coat in snow).
 - Leave the lead out of a scene now and then if an empty place says more.
@@ -271,7 +279,7 @@ FILM_SYSTEM = (
     + f"\n\nLocations (id, time of day, look):\n{locations.listing()}"
     + _vocabulary()
     + "\n"
-    + "\n".join(f"- {name}: {', '.join(words)}" for name, words in (("age", AGES), ("manner", MANNERS), ("lighting", LIGHTINGS), ("shot size", SHOT_SIZES), ("shot angle", SHOT_ANGLES), ("shot move", SHOT_MOVES)))
+    + "\n".join(f"- {name}: {', '.join(words)}" for name, words in (("age", AGES), ("manner", MANNERS), ("lighting", LIGHTINGS), ("crowd_outfits", OUTFITS), ("crowd_colors", CROWD_COLORS), ("crowd_action", CROWD_ACTIONS), ("crowd_attention", CROWD_ATTENTION), ("shot size", SHOT_SIZES), ("shot angle", SHOT_ANGLES), ("shot move", SHOT_MOVES)))
 )
 
 
@@ -342,6 +350,10 @@ def _filming(s: LooseScene, cast_here: set[str]) -> dict:
             "subject": subject if subject in cast_here else None, "hold": _clamp(shot.hold, 0.5, 3),
         })
     out = {"location": place["id"] if place else None, "lighting": _one(getattr(s, "lighting", None), LIGHTINGS), "shots": shots}
+    out |= {
+        "crowd_outfits": _list_of(getattr(s, "crowd_outfits", []), OUTFITS, len(OUTFITS)), "crowd_colors": _one(getattr(s, "crowd_colors", None), CROWD_COLORS),
+        "crowd_action": _one(getattr(s, "crowd_action", None), CROWD_ACTIONS), "crowd_attention": _one(getattr(s, "crowd_attention", None), CROWD_ATTENTION),
+    }
     if place:
         tod, weather = _one(s.time_of_day, TIMES, place["time"]), _one(s.weather, WEATHERS, place["weather"])
         # A photograph can be darkened into evening, not brightened into morning; and snow has to be on the ground already.

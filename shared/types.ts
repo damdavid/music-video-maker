@@ -283,6 +283,90 @@ export type Accessories1 = ("glasses" | "sunglasses" | "scarf" | "headphones" | 
  */
 export type Crowd = number | null;
 /**
+ * @maxItems 9
+ */
+export type CrowdOutfits =
+  | []
+  | ["tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor"]
+  | [
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor"
+    ]
+  | [
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor"
+    ]
+  | [
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor"
+    ]
+  | [
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor"
+    ]
+  | [
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor"
+    ]
+  | [
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor"
+    ]
+  | [
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor"
+    ]
+  | [
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
+      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor"
+    ];
+export type CrowdColors = ("muted" | "earthy" | "dark" | "pale" | "warm" | "cool" | "bright") | null;
+export type CrowdAction =
+  | (
+      | "idle"
+      | "walk"
+      | "run"
+      | "sit"
+      | "dance"
+      | "cheer"
+      | "jump"
+      | "wave"
+      | "cross_arms"
+      | "point"
+      | "look_up"
+      | "slump"
+    )
+  | null;
+export type CrowdAttention = ("lead" | "camera" | "own") | null;
+/**
  * @maxItems 4
  */
 export type Props =
@@ -695,6 +779,10 @@ export interface Scene {
   weather?: Weather;
   characters?: Characters;
   crowd?: Crowd;
+  crowd_outfits?: CrowdOutfits;
+  crowd_colors?: CrowdColors;
+  crowd_action?: CrowdAction;
+  crowd_attention?: CrowdAttention;
   props?: Props;
   objects?: Objects;
   include?: Include;
