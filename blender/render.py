@@ -1,6 +1,9 @@
 """Renders the project to MP4 with Blender and reports progress as JSON lines on stdout, like video/render.mjs.
 
 Run: blender -b --factory-startup --python blender/render.py -- --props props.json --out video.mp4 [--seconds N] [--still T]
+
+With the realism pack installed (blender/fetch_assets.py) each section is built and rendered on its own and the pieces are
+joined; without it, or with MVM_STYLE=drawn, the simpler drawn world of mvm/scene.py is rendered in one go.
 """
 
 import json
@@ -12,10 +15,13 @@ import sys
 import bpy
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from mvm import assets, filmplan  # noqa: E402
 from mvm import scene as scene_builder  # noqa: E402
 
 BUILD_SHARE = 0.15  # of the progress bar; frames take the rest
 ENCODE_SHARE = 0.03
+# Samples per pixel (preview clips and stills, full video) and whether light is traced for real.
+QUALITY = {"fast": (12, 24, False), "standard": (24, 64, False), "film": (32, 64, True)}
 
 
 def emit(obj: dict) -> None:
@@ -28,16 +34,146 @@ def arg(name: str):
     return argv[argv.index(f"--{name}") + 1] if f"--{name}" in argv else None
 
 
-def setup_render(scene, preview: bool) -> None:
-    scene.render.engine = "BLENDER_EEVEE"
+def _gpu() -> bool:
+    prefs = bpy.context.preferences.addons["cycles"].preferences
+    for kind in ("METAL", "OPTIX", "CUDA", "HIP", "ONEAPI"):
+        try:
+            prefs.compute_device_type = kind
+        except TypeError:
+            continue
+        prefs.refresh_devices()
+        found = [d for d in prefs.devices if d.type == kind]
+        if found:
+            for d in prefs.devices:
+                d.use = d.type == kind
+            return True
+    return False
+
+
+def setup_render(scene, preview: bool, quality: str = "standard") -> None:
+    draft, full, traced = QUALITY.get(quality, QUALITY["standard"])
     # MVM_SAMPLES overrides the quality: fewer samples render faster and look noisier.
-    scene.eevee.taa_render_samples = int(os.environ.get("MVM_SAMPLES", 16 if preview else 48))
-    scene.eevee.use_raytracing = True
-    scene.eevee.shadow_pool_size = "1024"  # many lights and trees overflow the default
+    samples = int(os.environ.get("MVM_SAMPLES", draft if preview else full))
+    if traced:
+        scene.render.engine = "CYCLES"
+        c = scene.cycles
+        c.device = "GPU" if _gpu() else "CPU"
+        c.samples, c.use_adaptive_sampling, c.adaptive_threshold = samples, True, 0.03
+        c.use_denoising = True
+        c.max_bounces, c.diffuse_bounces, c.glossy_bounces, c.transparent_max_bounces = 5, 2, 2, 12
+        c.sample_clamp_indirect = 4.0
+        scene.render.use_persistent_data = True
+    else:
+        scene.render.engine = "BLENDER_EEVEE"
+        scene.eevee.taa_render_samples = samples
+        scene.eevee.use_raytracing = True
+        scene.eevee.shadow_pool_size = "1024"  # many lights and trees overflow the default
     scene.render.use_motion_blur = os.environ.get("MVM_MOTION_BLUR", "1") != "0"
     scene.render.motion_blur_shutter = 0.4
+    # The shutter opens on the frame, so the first frame after a cut never catches the shot before it.
+    scene.render.motion_blur_position = "START"
     scene.view_settings.view_transform = "AgX"
     scene.view_settings.look = "AgX - Medium High Contrast" if "AgX - Medium High Contrast" in [e.identifier for e in scene.view_settings.bl_rna.properties["look"].enum_items] else "None"
+
+
+def write_still(scene, frame: int, out: str) -> None:
+    scene.frame_set(frame)
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.filepath = out
+    bpy.ops.render.render(write_still=True)
+
+
+def write_video(scene, out: str, on_frame) -> None:
+    scene.render.image_settings.media_type = "VIDEO"  # Blender 5 offers FFMPEG only once the output is video
+    scene.render.image_settings.file_format = "FFMPEG"
+    scene.render.ffmpeg.format = "MPEG4"
+    scene.render.ffmpeg.codec = "H264"
+    scene.render.ffmpeg.constant_rate_factor = "HIGH"
+    scene.render.ffmpeg.audio_codec = "NONE"
+    scene.render.filepath = out
+    bpy.app.handlers.render_post.clear()
+    bpy.app.handlers.render_post.append(lambda s, *_: on_frame(s.frame_current - s.frame_start + 1))
+    bpy.ops.render.render(animation=True)
+    bpy.app.handlers.render_post.clear()
+
+
+def finish(silent: str, out: str, audio: str | None, seconds: float) -> None:
+    ffmpeg = shutil.which("ffmpeg")
+    if audio and ffmpeg and os.path.exists(audio):
+        cmd = [ffmpeg, "-y", "-v", "error", "-i", silent, "-i", audio, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-t", f"{seconds:.3f}", out]
+        subprocess.run(cmd, check=True)
+        os.remove(silent)
+    else:
+        os.replace(silent, out)
+
+
+def render_film(props: dict, out: str, seconds: float | None, still: float | None) -> tuple[int, int, int]:
+    from mvm.film import Film
+
+    film = Film(props, seconds)
+    quality = (props.get("settings") or {}).get("quality") or "standard"
+    known = {filmplan.pick_location(film.scene_for(i), film.seed + 101 * i)["id"] for i, _, _ in film.parts}
+    if still is not None:
+        frame = min(int(still * film.fps), film.n_frames - 1)
+        part = next(k for k, (_, a, b) in enumerate(film.parts) if a <= frame < b)
+        film.build(part, only=frame)
+        setup_render(film.scene, True, quality)
+        write_still(film.scene, frame, out)
+        return (*film.size, film.fps)
+    ffmpeg = shutil.which("ffmpeg")
+    if len(film.parts) > 1 and not ffmpeg:
+        raise RuntimeError("ffmpeg is needed to join the scenes of the video; install it (brew install ffmpeg)")
+    for n, place in enumerate(sorted(known)):  # fetched up front, so a missing connection fails before hours of rendering
+        emit({"type": "stage", "stage": "bundling", "progress": 0.02 * n / len(known)})
+        assets.place(place)
+    pieces, done = [], 0
+    try:
+        for k, (_, a, b) in enumerate(film.parts):
+            base, share = done / film.n_frames, (b - a) / film.n_frames
+            at = lambda x, base=base, share=share: 0.02 + (0.98 - ENCODE_SHARE) * (base + share * x)
+            film.build(k, lambda p, at=at: emit({"type": "stage", "stage": "rendering" if pieces else "bundling", "progress": at(0.08 * p)}))
+            setup_render(film.scene, seconds is not None, quality)
+            piece = f"{out}.part{k:03d}.mp4"
+            pieces.append(piece)
+            write_video(film.scene, piece, lambda n, at=at, total=b - a: emit({"type": "stage", "stage": "rendering", "progress": at(0.08 + 0.92 * n / total)}))
+            done += b - a
+        emit({"type": "stage", "stage": "encoding", "progress": 1 - ENCODE_SHARE})
+        silent = out + ".silent.mp4"
+        if len(pieces) == 1:
+            os.replace(pieces[0], silent)
+        else:
+            listing = out + ".parts.txt"
+            with open(listing, "w") as f:
+                f.writelines("file '" + os.path.abspath(p).replace("'", "'\\''") + "'\n" for p in pieces)
+            try:
+                subprocess.run([ffmpeg, "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", listing, "-c", "copy", silent], check=True)
+            finally:
+                os.remove(listing)
+        finish(silent, out, props.get("audioPath"), film.n_frames / film.fps)
+    finally:
+        for p in pieces:
+            if os.path.exists(p):
+                os.remove(p)
+    return (*film.size, film.fps)
+
+
+def render_drawn(props: dict, out: str, seconds: float | None, still: float | None) -> tuple[int, int, int]:
+    n_frames, fps = scene_builder.build(
+        props, (still + 0.2) if still is not None else seconds,
+        lambda stage, p: emit({"type": "stage", "stage": "bundling", "progress": p * BUILD_SHARE}),
+    )
+    scene = bpy.context.scene
+    quality = (props.get("settings") or {}).get("quality") or "standard"
+    setup_render(scene, seconds is not None or still is not None, "standard" if quality == "film" else quality)
+    size = (scene.render.resolution_x, scene.render.resolution_y, fps)
+    if still is not None:
+        write_still(scene, int(still * fps), out)
+        return size
+    silent = out + ".silent.mp4"
+    write_video(scene, silent, lambda n: emit({"type": "stage", "stage": "rendering", "progress": BUILD_SHARE + (1 - BUILD_SHARE - ENCODE_SHARE) * n / n_frames}))
+    emit({"type": "stage", "stage": "encoding", "progress": 1 - ENCODE_SHARE})
+    finish(silent, out, props.get("audioPath"), n_frames / fps)
+    return size
 
 
 def main() -> None:
@@ -46,50 +182,13 @@ def main() -> None:
     still = float(arg("still")) if arg("still") else None
     if not props_path or not out:
         raise SystemExit("--props and --out are required")
-    props = json.load(open(props_path))
-    scene = bpy.context.scene
+    with open(props_path) as f:
+        props = json.load(f)
     emit({"type": "stage", "stage": "bundling", "progress": 0})
-    n_frames, fps = scene_builder.build(
-        props, (still + 0.2) if still is not None else seconds,
-        lambda stage, p: emit({"type": "stage", "stage": "bundling", "progress": p * BUILD_SHARE}),
-    )
-    setup_render(scene, preview=seconds is not None or still is not None)
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
-
-    if still is not None:
-        scene.frame_set(int(still * fps))
-        scene.render.image_settings.file_format = "PNG"
-        scene.render.filepath = out
-        bpy.ops.render.render(write_still=True)
-        emit({"type": "done", "out": out, "width": scene.render.resolution_x, "height": scene.render.resolution_y, "fps": fps})
-        return
-
-    silent = out + ".silent.mp4"
-    scene.render.image_settings.media_type = "VIDEO"  # Blender 5 offers FFMPEG only once the output is video
-    scene.render.image_settings.file_format = "FFMPEG"
-    scene.render.ffmpeg.format = "MPEG4"
-    scene.render.ffmpeg.codec = "H264"
-    scene.render.ffmpeg.constant_rate_factor = "MEDIUM"
-    scene.render.ffmpeg.audio_codec = "NONE"
-    scene.render.filepath = silent
-    total = scene.frame_end - scene.frame_start + 1
-
-    def on_frame(s, *_):
-        done = s.frame_current - s.frame_start + 1
-        emit({"type": "stage", "stage": "rendering", "progress": BUILD_SHARE + (1 - BUILD_SHARE - ENCODE_SHARE) * done / total})
-
-    bpy.app.handlers.render_post.append(on_frame)
-    bpy.ops.render.render(animation=True)
-    emit({"type": "stage", "stage": "encoding", "progress": 1 - ENCODE_SHARE})
-    audio = props.get("audioPath")
-    ffmpeg = shutil.which("ffmpeg")
-    if audio and ffmpeg and os.path.exists(audio):
-        cmd = [ffmpeg, "-y", "-v", "error", "-i", silent, "-i", audio, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-t", f"{total / fps:.3f}", out]
-        subprocess.run(cmd, check=True)
-        os.remove(silent)
-    else:
-        os.replace(silent, out)
-    emit({"type": "done", "out": out, "width": scene.render.resolution_x, "height": scene.render.resolution_y, "fps": fps})
+    drawn = os.environ.get("MVM_STYLE") == "drawn" or not assets.ready()
+    width, height, fps = (render_drawn if drawn else render_film)(props, out, seconds, still)
+    emit({"type": "done", "out": out, "width": width, "height": height, "fps": fps})
 
 
 try:

@@ -1,5 +1,5 @@
 import { getApiKey } from "./apiKey";
-import type { AnalysisData, Lyrics, Meta, Pictures, ProcessStatus, Project, ProjectSummary, RenderStatus, SceneRedo, SectionEdit, SectionsApplied, Settings, Storyboard, StylePlan, StyleSection } from "../../shared/types";
+import type { AnalysisData, Lyrics, Meta, Pictures, ProcessStatus, Project, ProjectSummary, RealismStatus, RenderStatus, SceneRedo, SectionEdit, SectionsApplied, Settings, Storyboard, StylePlan, StyleSection } from "../../shared/types";
 
 const BASE = "/api";
 
@@ -95,6 +95,16 @@ export async function renderStatus(id: string): Promise<RenderStatus | null> {
   const res = await request(`${BASE}/projects/${id}/render`);
   return res.status === 404 ? null : json(res);
 }
+
+/** The finished frame at a moment, as the realistic renderer draws it. */
+export async function renderStill(id: string, seconds: number): Promise<Blob> {
+  const res = await request(`${BASE}/projects/${id}/render/still?t=${seconds.toFixed(3)}`, { method: "POST" });
+  if (!res.ok) await json(res);
+  return res.blob();
+}
+
+export const realismStatus = async (): Promise<RealismStatus> => json(await request(`${BASE}/realism`));
+export const downloadRealism = async (): Promise<RealismStatus> => json(await request(`${BASE}/realism/download`, { method: "POST" }));
 
 export const videoUrl = (id: string, clip: boolean) => `${BASE}/projects/${id}/render/video?clip=${clip}`;
 

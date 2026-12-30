@@ -11,6 +11,7 @@ from typing import get_args
 from app.models import (
     Accessory,
     Action,
+    Age,
     AnalysisData,
     ContactKind,
     CustomObject,
@@ -20,6 +21,8 @@ from app.models import (
     Hat,
     Held,
     Illustration,
+    Lighting,
+    Manner,
     ObjectSize,
     Placement,
     Lyrics,
@@ -31,12 +34,16 @@ from app.models import (
     SceneRedo,
     SceneObject,
     Setting,
+    ShotAngle,
+    ShotMove,
+    ShotSize,
     Symbol,
     Storyboard,
     StylePlan,
     TimeOfDay,
     Weather,
 )
+from app import locations
 from app.style_plan import _brief, _call_json, _clamp, _hex, directions_block
 
 SYSTEM = """You are the storyboard artist for a music video drawn entirely in code as flat, stylized illustration.
@@ -161,6 +168,42 @@ class LooseStoryboard(BaseModel):
     new_objects: list[LooseNewObject] = Field(default_factory=list, description="Single objects the creator's directions name that the fixed props lack; at most 4. Place them in scenes with each scene's objects")
 
 
+# What the realistic renderer's director adds to the same storyboard.
+class LooseShot(BaseModel):
+    size: str = "medium"
+    angle: str = "eye"
+    move: str = "push_in"
+    subject: str | None = Field(default=None, description="Id of the character it is about; leave out to frame everyone")
+    hold: float = Field(default=1.0, description="Length compared with the scene's other shots, 0.5 to 3")
+
+
+class FilmSceneCharacter(LooseSceneCharacter):
+    manner: str | None = None
+
+
+class FilmCharacter(LooseCharacter):
+    age: str = "young"
+
+
+class FilmScene(LooseScene):
+    location: str = Field(description="Id of a place from the list of locations")
+    lighting: str = "natural"
+    shots: list[LooseShot] = Field(default_factory=list, description="3 to 6 shots, in order")
+    characters: list[FilmSceneCharacter] = Field(default_factory=list, description="At most 3")
+
+
+class FilmRedo(BaseModel):
+    scene: FilmScene
+
+
+class FilmStoryboard(BaseModel):
+    treatment: str = Field(default="", description="The film in a short paragraph: the story, the look, and how both develop over the song")
+    cast: list[FilmCharacter] = Field(default_factory=list, description="Usually one or two characters, at most 6")
+    scenes: list[FilmScene] = Field(default_factory=list)
+    moods: list[LooseMood] = Field(default_factory=list, description="The lead's expression at chosen lyric lines")
+    cues: list[LooseCue] = Field(default_factory=list, description="Held items at chosen lyric lines")
+
+
 MAX_CAST = 6
 DEFAULT_COLORS = {"body": "#d9a37e", "hair": "#2b1d14", "top": "#3a6ea5", "bottom": "#2e2e3a", "accent": "#e85d4a"}
 
@@ -177,6 +220,38 @@ GENDERS, HAIRS, OUTFITS, HATS, ACCESSORIES = _words(Gender), _words(Hair), _word
 SETTINGS, TIMES, WEATHERS, PROPS = _words(Setting), _words(TimeOfDay), _words(Weather), _words(Prop)
 ACTIONS, EXPRESSIONS, PLACEMENTS, HELD, SYMBOLS = _words(Action), _words(Expression), _words(Placement), _words(Held), _words(Symbol)
 CONTACTS, SIZES = _words(ContactKind), _words(ObjectSize)
+AGES, MANNERS, LIGHTINGS = _words(Age), _words(Manner), _words(Lighting)
+SHOT_SIZES, SHOT_ANGLES, SHOT_MOVES = _words(ShotSize), _words(ShotAngle), _words(ShotMove)
+
+
+FILM = """You are the director and cinematographer of a live-action music video, filmed with lifelike people in real, photographed places.
+The people move with motion-captured human performance; the places are 360-degree photographs that also light them. Think like a filmmaker, not an illustrator: a believable person, in a believable place, in good light, doing one simple true thing, seen from a well-chosen spot.
+Given a song's meaning, mood, structure and lyrics, you write a treatment, cast it, and plan one scene per song section.
+
+What makes it look real:
+- Restraint. People in good music videos mostly walk, stand, sit, look, sing and wait. Save dance, jump, cheer and run for the moments the music earns. Avoid costume and props that look like a school play.
+- Place and light carry the feeling. Choose each location for its mood, not just its subject, and keep a consistent palette: neighbouring scenes should feel like the same film.
+- Faces. Every scene with a person needs a medium or close shot of them.
+
+Rules:
+- The creator's directions come first in the request and are the main brief. A section that has one must visibly be about it: choose the location, time, weather, cast and action that come closest to what it describes, and restate it in the scene's description. When no location shows exactly what was asked for, take the nearest in feeling and landscape. List the concrete things it names in "include" as a note for the creator.
+- Choose only from the allowed values and the listed locations; nothing else can be filmed.
+- "treatment": 3 to 6 plain sentences: who we follow, what changes from the first scene to the last, the visual idea and palette, and what images return.
+- Cast: usually ONE lead (id like "hero", lowercase letters/digits/underscores); add a second person only if the song is about two people. Give a gender, an "age" (young, middle, old), hair, an outfit and five hex colours. "body" is skin colour and must be a natural human skin tone; "hair" a natural hair colour; "top", "bottom" and "accent" real clothing colours: muted, washed or deep (rust, navy, charcoal, olive, cream, burgundy), never neon or primary. Everyday outfits (tee, hoodie, jacket, coat, suit, dress, overalls) look best; robe and armor only for a story that is truly ancient or mythic. Hats and accessories only when they say something about the person.
+- "location": the id of a place below. It fixes the setting; set "setting" to the heading it is listed under, and "time_of_day" and "weather" normally to its own. A place can also be used later in the day than photographed (a day place at dusk or night is regraded and darkened), but never earlier. Rain can fall anywhere outdoors and wets the ground; choose "snow" only for places listed with snow; fog can be added to any outdoor place.
+- Return to a place when the story returns; otherwise give each section its own. Move through the day: let time of day tell the arc.
+- "lighting": natural (as photographed; the usual choice), golden (warm, low back light), moody (dim, one strong side light), silhouette (dark figures against the place: for sunsets, windows and horizons), neon (magenta and cyan; city nights and bars), stage (bright key from the front, dark surroundings; performance scenes in theatres, studios and halls).
+- Actions: walk for journeys (it reads best of all), idle for standing, listening, singing; sit, lean, look_up, reach, slump, cross_arms, point, wave, run, dance, jump, cheer. "manner" sets how it is performed: tender, joyful, confident, weary, restless; leave it out for an ordinary, unforced performance.
+- "shots": 3 to 6 per scene, in the order they appear; the editor cuts between them on the downbeats and runs through them again if the section is longer. Each has a size (wide: the person small in the place; full: head to foot; medium: waist up; close: the face; extreme_close: eyes and mouth), an angle (eye, low: strong or free, high: small or alone, profile, behind: we look where they look, over_shoulder: across one person at the other), and a camera move (static, push_in, pull_out, orbit, track: moves along with someone walking, crane: comes down from above, handheld: nervous or alive). Open with the place, then come closer. Vary size between neighbours by at least one step. Someone walking or running wants track shots. Use one move with a purpose, not a different trick each time. "subject" names the person a shot is about when there are two or more; "hold" makes a shot longer (up to 3) or shorter (down to 0.5) than the others.
+- Quiet sections want few, long, slow shots; loud ones more shots, lower angles, handheld and wide.
+- Expressions (neutral, happy, sad, surprised, calm, determined): set one per character and scene; small feelings read as real. "moods" are lyric lines (numbered under "lyric_lines") where the lead's feeling turns; a few well-placed ones.
+- "holding": umbrella (in rain), suitcase (leaving), microphone or guitar (performing), flowers, lantern, book, phone, cup. Most scenes need none. Items at a lyric line go in "cues" with the line number; avoid "symbol".
+- With two or more people, "looks_at" says who someone looks at (an id in the scene, or "camera" to sing to the viewer). "contact" on ONE of a pair makes them touch: {"partner": id, "kind": hug, hold_hands, high_five or arm_around}. Use it once or twice in a film, where it matters.
+- "crowd" (0-8) puts other people in the background: streets, markets, stations and parties need some; set 0 for solitude.
+- "props": real things in the place: bench, lamp, tree, suitcase, campfire, fence, signpost. A bench gives someone sitting outdoors a seat (without one, people in fields, woods and on beaches sit on the ground). Usually none.
+- "wear" changes a character's clothes for one scene when the story passes time or the weather turns (a coat in snow).
+- Leave the lead out of a scene now and then if an empty place says more.
+- Each scene's description is one short line a non-technical reader can follow."""
 
 
 def _vocabulary() -> str:
@@ -190,6 +265,17 @@ def _vocabulary() -> str:
 
 
 SYSTEM += _vocabulary()
+FILM_SYSTEM = (
+    FILM
+    + f"\n\nLocations (id, time of day, look):\n{locations.listing()}"
+    + _vocabulary()
+    + "\n"
+    + "\n".join(f"- {name}: {', '.join(words)}" for name, words in (("age", AGES), ("manner", MANNERS), ("lighting", LIGHTINGS), ("shot size", SHOT_SIZES), ("shot angle", SHOT_ANGLES), ("shot move", SHOT_MOVES)))
+)
+
+
+def _filmed(project: Project) -> bool:
+    return project.settings.renderer == "blender"
 
 
 def _one(value: str | None, allowed: tuple[str, ...], default: str | None = None) -> str | None:
@@ -215,6 +301,7 @@ def _character(c: LooseSceneCharacter) -> dict:
         "character_id": _ident(c.character_id),
         "action": _one(c.action, ACTIONS, "idle"),
         "expression": _one(c.expression, EXPRESSIONS),
+        "manner": _one(getattr(c, "manner", None), MANNERS),
         "placement": _one(c.placement, PLACEMENTS, "center"),
         "facing": _one(c.facing, ("left", "right"), "right"),
         "holding": _one(c.holding, HELD),
@@ -233,10 +320,36 @@ def _cast(cast: list[LooseCharacter]) -> list[dict]:
         colors = {k: _hex(v) or DEFAULT_COLORS[k] for k, v in c.colors.model_dump().items()}
         out[cid] = {
             "name": c.name, "description": c.description, "id": cid, "colors": colors, "build": _clamp(c.build, 0.85, 1.15),
-            "gender": _one(c.gender, GENDERS, "male"), "hair": _one(c.hair, HAIRS, "short"), "outfit": _one(c.outfit, OUTFITS, "tee"),
+            "gender": _one(c.gender, GENDERS, "male"), "age": _one(getattr(c, "age", None), AGES, "young"), "hair": _one(c.hair, HAIRS, "short"), "outfit": _one(c.outfit, OUTFITS, "tee"),
             "hat": _one(c.hat, HATS), "accessories": _list_of(c.accessories, ACCESSORIES, 2),
         }
     return list(out.values())[:MAX_CAST]
+
+
+TIME_ORDER = {"day": 0, "dawn": 1, "dusk": 1, "night": 2}
+MAX_SHOTS = 8
+
+
+def _filming(s: LooseScene, cast_here: set[str]) -> dict:
+    """The realistic renderer's part of a scene: a known place, with the setting, time and weather it can really show, and its shots."""
+    place = locations.BY_ID.get(_ident(getattr(s, "location", None) or ""))
+    shots = []
+    for shot in getattr(s, "shots", [])[:MAX_SHOTS]:
+        subject = _ident(shot.subject or "")
+        shots.append({
+            "size": _one(shot.size, SHOT_SIZES, "medium"), "angle": _one(shot.angle, SHOT_ANGLES, "eye"), "move": _one(shot.move, SHOT_MOVES, "push_in"),
+            "subject": subject if subject in cast_here else None, "hold": _clamp(shot.hold, 0.5, 3),
+        })
+    out = {"location": place["id"] if place else None, "lighting": _one(getattr(s, "lighting", None), LIGHTINGS), "shots": shots}
+    if place:
+        tod, weather = _one(s.time_of_day, TIMES, place["time"]), _one(s.weather, WEATHERS, place["weather"])
+        # A photograph can be darkened into evening, not brightened into morning; and snow has to be on the ground already.
+        if TIME_ORDER[tod] < TIME_ORDER[place["time"]] or place["setting"] == "room":
+            tod = place["time"]
+        if weather == "snow" and place["weather"] != "snow":
+            weather = place["weather"]
+        out |= {"setting": place["setting"], "time_of_day": tod, "weather": weather}
+    return out
 
 
 def _scene(s: LooseScene, cast_ids: set[str], object_ids: set[str]) -> dict:
@@ -267,6 +380,7 @@ def _scene(s: LooseScene, cast_ids: set[str], object_ids: set[str]) -> dict:
         "props": _list_of(s.props, PROPS, 4),
         "crowd": None if s.crowd is None else int(_clamp(s.crowd, 0, 8)),
         "include": list(dict.fromkeys(t[:60] for t in (i.strip() for i in s.include) if t))[:6],
+        **(_filming(s, here & cast_ids) if isinstance(s, FilmScene) else {}),
     }
 
 
@@ -370,16 +484,19 @@ def generate_storyboard(
     illustration: Illustration = "library",
     objects: list[CustomObject] = (),
 ) -> Storyboard:
-    user = f"{directions_block(project, analysis)}Design the cast and a scene for every section of this song.\n\n{_context(project, analysis, lyrics, plan, objects)}"
-    draft = _call_json(client, user, LooseStoryboard, project.settings.style_effort, system=SYSTEM)
+    film = _filmed(project)
+    task = "Write the treatment, cast the film and plan a scene for every section of this song." if film else "Design the cast and a scene for every section of this song."
+    user = f"{directions_block(project, analysis)}{task}\n\n{_context(project, analysis, lyrics, plan, () if film else objects)}"
+    draft = _call_json(client, user, FilmStoryboard if film else LooseStoryboard, project.settings.style_effort, system=FILM_SYSTEM if film else SYSTEM)
     cast = _cast(draft.cast)
     # Objects Claude made for the creator's directions join the creator's own; their art is drawn with "Draw art".
-    made = _new_objects(draft.new_objects, {o.id for o in objects})
+    made = _new_objects(getattr(draft, "new_objects", []), {o.id for o in objects})
     cast_ids, object_ids = {c["id"] for c in cast}, {o.id for o in objects} | {o["id"] for o in made}
     # Art is drawn in separate calls, so a fresh storyboard starts without any; the illustration mode carries over.
     board = Storyboard.model_validate(
         {
             "illustration": illustration,
+            "treatment": getattr(draft, "treatment", "").strip()[:4000],
             "cast": cast,
             "objects": [o.model_dump() for o in objects] + made,
             "scenes": [{**_scene(s, cast_ids, object_ids), "direction_used": _direction(project, s.section_ref)} for s in draft.scenes],
@@ -401,19 +518,24 @@ def regenerate_scene(
 ) -> SceneRedo:
     if not 0 <= index < len(analysis.sections):
         raise IndexError(index)
-    current = board.model_dump()
+    film = _filmed(project)
+    # Drawings are long and no use to Claude here.
+    current = board.model_dump(exclude={"cast": {"__all__": {"svg"}}, "objects": {"__all__": {"svg"}}, "scenes": {"__all__": {"background_svg"}}})
     user = (
         f"{directions_block(project, analysis, index)}Here is the song:\n{_context(project, analysis, lyrics, plan, board.objects)}\n\nHere is the current storyboard:\n{json.dumps(current, indent=1)}\n\n"
-        f"Redesign only the scene for section {index} with a fresh take that still fits the story. Use only characters from the existing cast, and objects from the existing custom objects or ones you define under new_objects. "
+        f"Redesign only the scene for section {index} with a fresh take that still fits the story. Use only characters from the existing cast{'' if film else ', and objects from the existing custom objects or ones you define under new_objects'}. "
         f"Return it with section_ref={index}."
     )
-    draft = _call_json(client, user, LooseRedo, project.settings.style_effort, system=SYSTEM)
+    draft = _call_json(client, user, FilmRedo if film else LooseRedo, project.settings.style_effort, system=FILM_SYSTEM if film else SYSTEM)
     old = next((s for s in board.scenes if s.section_ref == index), None)
-    made = _new_objects(draft.new_objects[:2], {o.id for o in board.objects})
+    made = _new_objects(getattr(draft, "new_objects", [])[:2], {o.id for o in board.objects})
+    # A scene redrawn for a drawn renderer keeps the place and light it had for the realistic one, if it is still set there.
+    kept = {} if film or not old else {"location": old.location if old.setting == _one(draft.scene.setting, SETTINGS) else None, "lighting": old.lighting}
     # The old backdrop no longer matches the redesigned scene, so it is dropped; the per-scene mode choice is kept.
     scene = Scene.model_validate(
         {
             **_scene(draft.scene, {c.id for c in board.cast}, {o.id for o in board.objects} | {o["id"] for o in made}),
+            **kept,
             "section_ref": index,
             "illustration": old.illustration if old else None,
             "direction_used": _direction(project, index),

@@ -77,7 +77,7 @@ class _Tree:
         return n.outputs[0], n.outputs[1], n.outputs[2]
 
 
-def _drop_material(kind: str):
+def _drop_material(kind: str, light: float | None = None):
     name = f"{kind}-drop"
     mat = bpy.data.materials.get(name)
     if mat:
@@ -98,6 +98,9 @@ def _drop_material(kind: str):
         em.inputs["Color"].default_value = (0.95, 0.97, 1.0, 1.0)
         em.inputs["Strength"].default_value = 2.4
         mix.inputs["Fac"].default_value = 1.0
+    if light is not None:  # among photographs, drops only catch what light there is
+        em.inputs["Strength"].default_value = light
+        mix.inputs["Fac"].default_value = 0.3 if kind == "rain" else 0.9
     nt.links.new(tr.outputs[0], mix.inputs[1])
     nt.links.new(em.outputs[0], mix.inputs[2])
     nt.links.new(mix.outputs[0], out.inputs["Surface"])
@@ -106,9 +109,11 @@ def _drop_material(kind: str):
     return mat
 
 
-def build(kind: str, origin, camera, seed: int = 1):
+def build(kind: str, origin, camera, seed: int = 1, light: float | None = None):
     """A box of falling drops that follows `camera` around, standing on the ground at origin's height."""
     cfg = KIND[kind]
+    if light is not None:
+        cfg = {**cfg, "size": cfg["size"] * (0.42 if kind == "rain" else 0.5)}
     seed %= 1_000_000  # node seeds are signed ints; the song seed is a 32-bit hash
     t = _Tree(f"{kind}-{seed}")
     # How much weather there is (0..1), keyed over the song on an empty's X: each drop has its own threshold and shows only below it.
@@ -184,7 +189,7 @@ def build(kind: str, origin, camera, seed: int = 1):
     inst.inputs["Rotation"].default_value = rotation
     setmat = t.node("GeometryNodeSetMaterial")
     t.link(inst.outputs["Instances"], setmat.inputs["Geometry"])
-    setmat.inputs["Material"].default_value = _drop_material(kind)
+    setmat.inputs["Material"].default_value = _drop_material(kind, light)
     t.link(setmat.outputs["Geometry"], t.out.inputs["Geometry"])
 
     obj = bpy.data.objects.new(f"{kind}", bpy.data.meshes.new(f"{kind}"))

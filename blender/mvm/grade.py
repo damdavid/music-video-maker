@@ -10,7 +10,7 @@ SAT_RANGE = (0.0, 2.0)
 class Grade:
     """Render Layers -> hue/saturation -> brightness/contrast -> colour balance (the tint) -> exposure (the flash) -> output."""
 
-    def __init__(self, scene):
+    def __init__(self, scene, film: bool = False, words=None):
         self.scene = scene
         self.group = bpy.data.node_groups.new("mvm-grade", "CompositorNodeTree")
         scene.compositing_node_group = self.group
@@ -26,6 +26,29 @@ class Grade:
         chain = [src.outputs["Image"], self.hue.inputs["Image"]], [self.hue.outputs["Image"], self.bc.inputs["Image"]], [self.bc.outputs["Image"], self.balance.inputs["Image"]], [self.balance.outputs["Image"], self.exposure.inputs["Image"]], [self.exposure.outputs["Image"], out.inputs[0]]
         for a, b in chain:
             links.new(a, b)
+        if film:  # lamps, sky and wet ground bloom a little, as through a real lens
+            glare = nodes.new("CompositorNodeGlare")
+            for name, value in (("Type", "Bloom"), ("Threshold", 2.0), ("Strength", 0.1), ("Size", 0.5)):
+                glare.inputs[name].default_value = value
+            links.new(src.outputs["Image"], glare.inputs["Image"])
+            links.new(glare.outputs["Image"], self.hue.inputs["Image"])
+        if words is not None:  # lyrics from their own scene, over the graded picture, with a soft shadow so they read on a bright sky
+            text = nodes.new("CompositorNodeRLayers")
+            text.scene = words
+            blur = nodes.new("CompositorNodeBlur")
+            blur.inputs["Size"].default_value = (scene.render.resolution_y / 90,) * 2
+            links.new(text.outputs["Alpha"], blur.inputs["Image"])
+            shade = nodes.new("CompositorNodeExposure")
+            depth = nodes.new("ShaderNodeMath")
+            depth.operation = "MULTIPLY"
+            depth.inputs[1].default_value = -2.2
+            links.new(blur.outputs["Image"], depth.inputs[0])
+            links.new(depth.outputs[0], shade.inputs["Exposure"])
+            links.new(self.exposure.outputs["Image"], shade.inputs["Image"])
+            over = nodes.new("CompositorNodeAlphaOver")
+            links.new(shade.outputs["Image"], over.inputs["Background"])
+            links.new(text.outputs["Image"], over.inputs["Foreground"])
+            links.new(over.outputs[0], out.inputs[0])
         self._last = None
 
     def key(self, frame: int, g: dict, flash: float = 0.0) -> None:

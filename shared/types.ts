@@ -22,6 +22,7 @@ export type StyleEffort = "low" | "medium" | "high" | "xhigh" | "max";
 export type VisualMode = "abstract" | "scenes" | "both";
 export type AutoCuts = boolean;
 export type Renderer = "remotion" | "blender" | "slideshow";
+export type Quality = "fast" | "standard" | "film";
 export type TitleCard = boolean;
 export type TitleCardEnd = boolean;
 export type TitleCoverLayout = "above" | "full";
@@ -113,6 +114,15 @@ export type Error = string | null;
 export type Width = number | null;
 export type Height = number | null;
 export type Fps2 = number | null;
+export type Ready = boolean;
+/**
+ * Blender itself was found
+ */
+export type Blender = boolean;
+export type Downloading = boolean;
+export type Stage = string;
+export type Progress1 = number;
+export type Error1 = string | null;
 export type Id1 = string;
 export type Title1 = string;
 export type Artist1 = string;
@@ -127,9 +137,9 @@ export type HasVideo = boolean;
 export type Path = string;
 export type Missing = boolean;
 export type State1 = "queued" | "running" | "done" | "error";
-export type Stage = string;
-export type Progress1 = number;
-export type Error1 = string | null;
+export type Stage1 = string;
+export type Progress2 = number;
+export type Error2 = string | null;
 export type Id2 = string;
 export type Name = string;
 /**
@@ -137,6 +147,7 @@ export type Name = string;
  */
 export type Description = string;
 export type Gender = ("male" | "female") | null;
+export type Age = "young" | "middle" | "old";
 export type Hair = "none" | "short" | "long" | "bun" | "hat" | "hood";
 export type Outfit = "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor";
 export type Hat = ("cowboy" | "beanie" | "cap" | "top_hat" | "beret" | "sun_hat" | "helmet") | null;
@@ -224,6 +235,7 @@ export type Action =
   | "cross_arms"
   | "cheer";
 export type Expression1 = ("neutral" | "happy" | "sad" | "surprised" | "calm" | "determined") | null;
+export type Manner = ("tender" | "joyful" | "confident" | "weary" | "restless") | null;
 export type Placement = "left" | "center" | "right";
 export type Facing = "left" | "right";
 export type Holding1 =
@@ -289,11 +301,32 @@ export type Include =
   | [string, string, string, string]
   | [string, string, string, string, string]
   | [string, string, string, string, string, string];
+export type Location = string | null;
+export type Lighting = ("natural" | "golden" | "moody" | "silhouette" | "neon" | "stage") | null;
+/**
+ * @maxItems 8
+ */
+export type Shots =
+  | []
+  | [Shot]
+  | [Shot, Shot]
+  | [Shot, Shot, Shot]
+  | [Shot, Shot, Shot, Shot]
+  | [Shot, Shot, Shot, Shot, Shot]
+  | [Shot, Shot, Shot, Shot, Shot, Shot]
+  | [Shot, Shot, Shot, Shot, Shot, Shot, Shot]
+  | [Shot, Shot, Shot, Shot, Shot, Shot, Shot, Shot];
+export type Size1 = "wide" | "full" | "medium" | "close" | "extreme_close";
+export type Angle = "eye" | "low" | "high" | "profile" | "behind" | "over_shoulder";
+export type Move = "static" | "push_in" | "pull_out" | "orbit" | "track" | "crane" | "handheld";
+export type Subject = string | null;
+export type Hold = number;
 export type DirectionUsed = string;
 export type ArtDirection = string;
 export type Illustration = ("library" | "freeform") | null;
 export type BackgroundSvg = string | null;
 export type Illustration1 = "library" | "freeform";
+export type Treatment = string;
 /**
  * @maxItems 6
  */
@@ -368,6 +401,7 @@ export interface Settings {
   visual_mode?: VisualMode;
   auto_cuts?: AutoCuts;
   renderer?: Renderer;
+  quality?: Quality;
   title_card?: TitleCard;
   title_card_end?: TitleCardEnd;
   title_cover_layout?: TitleCoverLayout;
@@ -503,6 +537,20 @@ export interface RenderStatus {
   fps?: Fps2;
 }
 /**
+ * Whether the realistic renderer's people, motion and places are on this computer.
+ *
+ * This interface was referenced by `Schema`'s JSON-Schema
+ * via the `definition` "RealismStatus".
+ */
+export interface RealismStatus {
+  ready: Ready;
+  blender: Blender;
+  downloading?: Downloading;
+  stage?: Stage;
+  progress?: Progress1;
+  error?: Error1;
+}
+/**
  * This interface was referenced by `Schema`'s JSON-Schema
  * via the `definition` "ProjectSummary".
  */
@@ -524,9 +572,9 @@ export interface ProjectSummary {
  */
 export interface ProcessStatus {
   state: State1;
-  stage: Stage;
-  progress: Progress1;
-  error?: Error1;
+  stage: Stage1;
+  progress: Progress2;
+  error?: Error2;
 }
 /**
  * This interface was referenced by `Schema`'s JSON-Schema
@@ -537,6 +585,7 @@ export interface Character {
   name?: Name;
   description?: Description;
   gender?: Gender;
+  age?: Age;
   hair?: Hair;
   outfit?: Outfit;
   hat?: Hat;
@@ -613,6 +662,9 @@ export interface Scene {
   props?: Props;
   objects?: Objects;
   include?: Include;
+  location?: Location;
+  lighting?: Lighting;
+  shots?: Shots;
   direction_used?: DirectionUsed;
   art_direction?: ArtDirection;
   illustration?: Illustration;
@@ -626,6 +678,7 @@ export interface SceneCharacter {
   character_id: CharacterId;
   action?: Action;
   expression?: Expression1;
+  manner?: Manner;
   placement?: Placement;
   facing?: Facing;
   holding?: Holding1;
@@ -653,11 +706,25 @@ export interface SceneObject {
   placement?: Placement1;
 }
 /**
+ * One camera setup. The realistic renderer plays a scene's shots in order, cutting on the downbeats.
+ *
+ * This interface was referenced by `Schema`'s JSON-Schema
+ * via the `definition` "Shot".
+ */
+export interface Shot {
+  size?: Size1;
+  angle?: Angle;
+  move?: Move;
+  subject?: Subject;
+  hold?: Hold;
+}
+/**
  * This interface was referenced by `Schema`'s JSON-Schema
  * via the `definition` "Storyboard".
  */
 export interface Storyboard {
   illustration?: Illustration1;
+  treatment?: Treatment;
   cast?: Cast;
   objects?: Objects1;
   scenes?: Scenes;

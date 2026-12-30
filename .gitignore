@@ -9,3 +9,6 @@ out/
 dist/
 *.tsbuildinfo
 sources/
+
+# The realism pack (blender/fetch_assets.py)
+blender/assets/

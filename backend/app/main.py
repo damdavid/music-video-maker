@@ -1,4 +1,5 @@
 import shutil
+import subprocess
 import tempfile
 import threading
 from collections.abc import Iterator
@@ -11,7 +12,7 @@ import anthropic
 from fastapi import Body, Depends, FastAPI, Form, Header, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel
 from starlette.background import BackgroundTask
 from starlette.datastructures import Headers
@@ -19,7 +20,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app import illustrate, jobs, lrc, pictures, pipeline, projects_store, render
 from app import lyrics_repair, sections as section_edits
-from app.models import AnalysisData, Lyrics, Meta, Pictures, ProcessStatus, Project, ProjectSummary, RenderStatus, Scene, SceneRedo, SectionEdit, SectionsApplied, Settings, Storyboard, StylePlan, StyleSection
+from app.models import AnalysisData, Lyrics, Meta, Pictures, ProcessStatus, Project, ProjectSummary, RealismStatus, RenderStatus, Scene, SceneRedo, SectionEdit, SectionsApplied, Settings, Storyboard, StylePlan, StyleSection
 from app.projects_store import write_atomic
 from app.storyboard import generate_storyboard, regenerate_scene
 from app.style_plan import StyleError, generate_plan, regenerate_section
@@ -617,6 +618,44 @@ def regenerate_storyboard_scene(project_id: str, index: int, client: anthropic.A
     return redo
 
 
+def _render_props(project: Project, analysis: AnalysisData) -> dict:
+    folder = _dir(project.id)
+    props = render.build_props(project, analysis, _optional_lyrics(project.id), _optional_plan(project.id), _optional_storyboard(project.id))
+    props["pictures"] = render.picture_props(project, folder)
+    props["audioPath"] = str(folder / "audio.mp3")  # Blender reads the file; Remotion's browser fetches audioSrc
+    return props
+
+
+@app.get("/realism")
+def realism_status() -> RealismStatus:
+    """Whether the realistic renderer's people, motion and places have been downloaded, and how a download is going."""
+    return render.realism_status()
+
+
+@app.post("/realism/download", status_code=202)
+def download_realism() -> RealismStatus:
+    if not render.realism_status().ready:
+        try:
+            jobs.start(render.PACK_KEY[0], render.download_realism, render.PACK_KEY[1])
+        except jobs.Busy as e:
+            raise HTTPException(409, str(e)) from e
+    return render.realism_status()
+
+
+@app.post("/projects/{project_id}/render/still")
+def render_still(project_id: str, t: float = Query(ge=0)) -> Response:
+    """The finished frame at `t` seconds, as the realistic renderer draws it (it has no live preview)."""
+    project = _load(project_id)
+    analysis = _analysis_or_409(project_id)
+    try:
+        png = render.still(_dir(project_id) / "out", _render_props(project, analysis), min(t, max(analysis.duration - 0.1, 0)))
+    except render.RenderBusy as e:
+        raise HTTPException(409, str(e)) from e
+    except (RuntimeError, subprocess.TimeoutExpired) as e:
+        raise HTTPException(500, str(e)) from e
+    return Response(png, media_type="image/png")
+
+
 @app.post("/projects/{project_id}/render", status_code=202)
 def start_render(project_id: str, seconds: float | None = Query(None, gt=0, le=3600)) -> RenderStatus:
     """Renders the MP4 in the background; `seconds` renders only that many seconds from the start."""
@@ -624,9 +663,7 @@ def start_render(project_id: str, seconds: float | None = Query(None, gt=0, le=3
     analysis = _analysis_or_409(project_id)
     if project.settings.renderer == "slideshow" and not project.pictures.slides:
         raise HTTPException(422, "add at least one slide picture to render a slideshow")
-    props = render.build_props(project, analysis, _optional_lyrics(project_id), _optional_plan(project_id), _optional_storyboard(project_id))
-    props["pictures"] = render.picture_props(project, _dir(project_id))
-    props["audioPath"] = str(_dir(project_id) / "audio.mp3")  # Blender reads the file; Remotion's browser fetches audioSrc
+    props = _render_props(project, analysis)
     try:
         job = render.start(project_id, _dir(project_id) / "out", props, seconds)
     except render.RenderBusy as e:
