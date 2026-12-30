@@ -2,7 +2,7 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import WaveSurfer from "wavesurfer.js";
 import RegionsPlugin from "wavesurfer.js/dist/plugins/regions.esm.js";
 import type { AnalysisData, Lyrics } from "../../shared/types";
-import { errorMessage, importLrc, lrcUrl, saveLyrics } from "./api";
+import { errorMessage, importLrc, lrcUrl } from "./api";
 import { useAlive } from "./jobs";
 import { nudge, setLineTimes, setWordStart, tapLine, updateLine } from "./lyricsOps";
 import { fmtClock, fmtTime } from "./time";
@@ -121,11 +121,10 @@ export function LrcEditor({ projectId, audioSrc, analysis, lyrics, onChange, onS
 
   return (
     <section ref={panel} className="panel" tabIndex={0} onKeyDown={onKey} aria-label="Lyrics sync">
-      <h2>Lyrics sync</h2>
-      <div ref={container} style={{ marginTop: 16 }} />
+      <div ref={container} />
       <div className="row" style={{ margin: "12px 0" }}>
         <button
-          className="btn btn-secondary btn-compact"
+          className="btn btn-secondary btn-small"
           onClick={() => {
             ws.current?.playPause();
             refocus();
@@ -162,7 +161,7 @@ export function LrcEditor({ projectId, audioSrc, analysis, lyrics, onChange, onS
           Tap-to-sync (Space while playing sets the start of the selected line)
         </label>
       </div>
-      <small className="hint">Click the waveform or drag the slider to seek · Click here first, then: ↑/↓ select line · Enter play from line · ←/→ nudge 10 ms (Shift: start only) · drag/resize regions · the video preview below jumps to whatever you edit</small>
+      <small className="hint">Click the waveform or drag the slider to seek · Click here first, then: ↑/↓ select line · Enter play from line · ←/→ nudge 10 ms (Shift: start only) · drag/resize regions · the preview jumps to whatever you edit</small>
       <ol className="lines" role="listbox" aria-label="Lyric lines">
         {lyrics.lines.map((l, i) => (
           <li key={i} role="option" aria-selected={i === selected} onClick={() => {
@@ -202,22 +201,6 @@ export function LrcEditor({ projectId, audioSrc, analysis, lyrics, onChange, onS
         </div>
       )}
       <div className="row" style={{ marginTop: 16 }}>
-        <button
-          className="btn btn-primary btn-compact"
-          onClick={async () => {
-            setStatus("Saving…");
-            try {
-              // The server repairs any time that can't be right and sends back what it kept.
-              const saved = await saveLyrics(projectId, lyrics);
-              if (alive.current) onChange(saved);
-              setStatus("Saved");
-            } catch (e) {
-              setStatus(`Save failed: ${errorMessage(e)}`);
-            }
-          }}
-        >
-          Save
-        </button>
         <a className="mtf-link" href={lrcUrl(projectId, false)} download="lyrics.lrc">Export .lrc</a>
         <a className="mtf-link" href={lrcUrl(projectId, true)} download="lyrics.enhanced.lrc">Export enhanced</a>
         <label>

@@ -31,8 +31,8 @@ export function PicturesPanel({ projectId, pictures, slideshow, onChange }: Prop
   };
 
   return (
-    <fieldset className="panel">
-      <legend>Pictures</legend>
+    <section className="panel">
+      <h3>Pictures</h3>
       <div className="form-row">
         <span className="field-label">Cover picture</span>
         <div className="row tight">
@@ -47,12 +47,12 @@ export function PicturesPanel({ projectId, pictures, slideshow, onChange }: Prop
               if (f) void act(() => setCover(projectId, f));
             }}
           />
-          {pictures.cover && <button className="btn btn-ghost btn-compact" disabled={busy} onClick={() => act(() => clearCover(projectId))}>Remove</button>}
+          {pictures.cover && <button className="btn btn-ghost btn-small" disabled={busy} onClick={() => act(() => clearCover(projectId))}>Remove</button>}
         </div>
-        <span className="hint">Shown above the title and artist on the opening and closing cards, in both Remotion and Blender. It's cropped to a square.</span>
+        <span className="hint">Shown on the title cards. Its layout is under Title cards in the video settings.</span>
       </div>
-      <div className="form-row">
-        <span className="field-label">Slideshow pictures{slideshow ? "" : " (used when the renderer is Slideshow)"}</span>
+      {(slideshow || slides.length > 0) && <div className="form-row">
+        <span className="field-label">Slideshow pictures{slideshow ? "" : " (only used by the Slideshow kind of video)"}</span>
         <input
           key={slides.length}
           type="file"
@@ -69,17 +69,17 @@ export function PicturesPanel({ projectId, pictures, slideshow, onChange }: Prop
             {slides.map((name, i) => (
               <li key={name}>
                 <img className="pic-thumb" src={pictureUrl(projectId, name)} alt={`Slide ${i + 1}`} />
-                <button className="btn btn-ghost btn-compact" disabled={busy || i === 0} aria-label={`Move slide ${i + 1} earlier`} onClick={() => move(i, -1)}>↑</button>
-                <button className="btn btn-ghost btn-compact" disabled={busy || i === slides.length - 1} aria-label={`Move slide ${i + 1} later`} onClick={() => move(i, 1)}>↓</button>
-                <button className="btn btn-ghost btn-compact" disabled={busy} onClick={() => act(() => removeSlide(projectId, name))}>Remove</button>
+                <button className="btn btn-ghost btn-small" disabled={busy || i === 0} aria-label={`Move slide ${i + 1} earlier`} onClick={() => move(i, -1)}>↑</button>
+                <button className="btn btn-ghost btn-small" disabled={busy || i === slides.length - 1} aria-label={`Move slide ${i + 1} later`} onClick={() => move(i, 1)}>↓</button>
+                <button className="btn btn-ghost btn-small" disabled={busy} onClick={() => act(() => removeSlide(projectId, name))}>Remove</button>
               </li>
             ))}
           </ol>
         )}
         <span className="hint">The slideshow fills the frame with these in order, cutting on the downbeats and repeating if the song outlasts them. Lyrics are drawn over it.</span>
-        {slideshow && slides.length === 0 && <span className="error">Add at least one picture before exporting a slideshow.</span>}
-      </div>
+        {slideshow && slides.length === 0 && <span className="error">Add at least one picture before rendering a slideshow.</span>}
+      </div>}
       {error && <p className="error">{error}</p>}
-    </fieldset>
+    </section>
   );
 }

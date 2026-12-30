@@ -1,8 +1,7 @@
-import { Player, type PlayerRef } from "@remotion/player";
-import { Fragment, useCallback, useMemo, useRef, useState } from "react";
-import { MusicVideo } from "video/src/MusicVideo";
+import type { PlayerRef } from "@remotion/player";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { videoSize } from "video/src/size";
-import type { AnalysisData, Lyrics, Meta, Pictures, ProcessStatus, SectionsApplied, Settings, Storyboard, StyleEffort, StylePlan, VisualMode } from "../../shared/types";
+import type { AnalysisData, Lyrics, Meta, Pictures, ProcessStatus, Scene, SectionEdit, Settings, Storyboard, StylePlan } from "../../shared/types";
 import {
   audioUrl,
   createProject,
@@ -14,37 +13,57 @@ import {
   getProject,
   getStoryboard,
   getStylePlan,
+  listProjects,
   pictureUrl,
+  processStatus,
+  saveDetails,
+  saveLyrics,
+  saveProjectAs,
   saveSectionDescriptions,
+  saveSections,
   saveStoryboard,
   saveStylePlan,
-  listProjects,
-  processStatus,
-  saveProjectAs,
+  setLyricsText,
   startProcess,
 } from "./api";
-import { ApiKeyField } from "./ApiKeyField";
+import { useApiKey } from "./apiKey";
+import { savable, WithBoard } from "./board";
 import { DebugView } from "./DebugView";
 import { DetailsForm } from "./DetailsForm";
 import { ExportPanel } from "./ExportPanel";
 import { FolderBrowser } from "./FolderBrowser";
+import { Home } from "./Home";
+import { Inspector } from "./Inspector";
 import { pollJob } from "./jobs";
+import { LookPanel } from "./LookPanel";
 import { LrcEditor } from "./LrcEditor";
+import { Overlay } from "./Overlay";
 import { PicturesPanel } from "./PicturesPanel";
+import { PreviewPanel } from "./PreviewPanel";
 import { ProjectList } from "./ProjectList";
-import { SectionsPanel } from "./SectionsPanel";
-import { StoryboardEditor } from "./StoryboardEditor";
-import { StylePlanEditor } from "./StylePlanEditor";
+import { SettingsDrawer } from "./SettingsDrawer";
+import { StoryPanel } from "./StoryPanel";
+import { Tabs } from "./Tabs";
+import { Timeline } from "./Timeline";
 import { useAutosave } from "./useAutosave";
-import { EFFORTS, VISUAL_MODES } from "./vocab";
 
 const FPS = 30;
 
 const EMPTY_META: Meta = { title: "", artist: "", meaning: "", genre: "", mood_tags: [], energy: "medium", influences: "" };
 const DEFAULT_SETTINGS: Settings = { lyric_video: true, aspect: "16:9", resolution: "1080p", fps: FPS };
+// What a new video starts as; projects made before a setting existed keep its old default.
+const NEW_SETTINGS: Settings = { ...DEFAULT_SETTINGS, renderer: "blender", visual_mode: "scenes", quality: "standard" };
 const NO_PICTURES: Pictures = { cover: null, slides: [] };
 const POLL_MS = 1000;
-const PLAYER_STYLE = { width: "100%", maxHeight: "80vh", margin: "16px 0", border: "1px solid var(--line-bright)", borderRadius: 4 };
+
+const STEPS = [
+  ["song", "Song", "What it is"],
+  ["lyrics", "Lyrics", "Words and timing"],
+  ["look", "Look", "Colors and lettering"],
+  ["scenes", "Scenes", "Story, cast, shots"],
+  ["render", "Render", "Make the video"],
+] as const;
+type Step = (typeof STEPS)[number][0];
 
 export function App() {
   const [file, setFile] = useState<File | null>(null);
@@ -54,20 +73,25 @@ export function App() {
   const [analysis, setAnalysis] = useState<AnalysisData | null>(null);
   const [lyricsData, setLyricsData] = useState<Lyrics | null>(null);
   const [meta, setMeta] = useState<Meta>(EMPTY_META);
-  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<Settings>(NEW_SETTINGS);
   const [plan, setPlan] = useState<StylePlan | null>(null);
   const [storyboard, setStoryboard] = useState<Storyboard | null>(null);
   const [sectionDescriptions, setSectionDescriptions] = useState<string[]>([]);
   const [pictures, setPictures] = useState<Pictures>(NO_PICTURES);
   const [projectPath, setProjectPath] = useState("");
   const [location, setLocation] = useState("");
-  const [browsing, setBrowsing] = useState<"location" | "saveAs" | null>(null);
+
+  const [step, setStep] = useState<Step>("song");
+  const [lyricsTab, setLyricsTab] = useState<"timing" | "text">("timing");
+  const [selected, setSelected] = useState(0);
+  const [panel, setPanel] = useState<"projects" | "settings" | "saveAs" | null>(null);
 
   const [progress, setProgress] = useState<ProcessStatus | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
-  // Kept apart from `status`, which renders at the top of the page, far from the Generate button.
   const [planBusy, setPlanBusy] = useState(false);
   const [planError, setPlanError] = useState("");
+  const [drawing, setDrawing] = useState(false);
+  const hasKey = useApiKey() !== "";
 
   // Bumped whenever the open project changes, synchronously (before any re-render), so async work started for
   // one project can tell it must drop its results.
@@ -75,9 +99,31 @@ export function App() {
   // The latest open/new request wins over slower ones still loading.
   const switching = useRef(0);
 
-  const autosave = useAutosave(projectId, { meta, settings, lyrics });
-
   const busy = progress !== null && (progress.state === "queued" || progress.state === "running");
+  const sections = analysis?.sections ?? [];
+
+  // Analysis rewrites everything that follows the sections, and drawing rewrites the storyboard: nothing here may save over them meanwhile.
+  const details = useAutosave(projectId, { meta, settings, lyrics }, async (id, v) => {
+    await setLyricsText(id, v.lyrics);
+    await saveDetails(id, v.meta, v.settings);
+  });
+  const timing = useAutosave(projectId, lyricsData, saveLyrics, busy);
+  const look = useAutosave(projectId, plan, saveStylePlan, busy);
+  const story = useAutosave(projectId, storyboard, (id, b) => saveStoryboard(id, savable(b, sections.length)), busy || drawing);
+  const saves = [details, timing, look, story];
+  const saveError = saves.find((s) => s.state === "error")?.error;
+  const saving = saves.some((s) => s.state === "saving");
+  const saved = saves.some((s) => s.state === "saved");
+
+  /** Writes every pending edit, so the server works from what's on screen. */
+  const flushAll = async () => {
+    await saveDirections();
+    await details.flush();
+    if (busy) return;
+    await timing.flush();
+    await look.flush();
+    if (!drawing) await story.flush();
+  };
 
   function clearProjectState() {
     generation.current++;
@@ -91,6 +137,9 @@ export function App() {
     setProgress(null);
     setPlanBusy(false);
     setPlanError("");
+    setDrawing(false);
+    setSelected(0);
+    setStep("song");
   }
 
   function reset() {
@@ -100,13 +149,13 @@ export function App() {
     setStatus("");
     setProjectId(null);
     setMeta(EMPTY_META);
-    setSettings(DEFAULT_SETTINGS);
+    setSettings(NEW_SETTINGS);
   }
 
   /** Saves pending edits before leaving the project. False if a newer switch superseded this one or the user stays. */
   async function leaveProject(token: number) {
     try {
-      await autosave.flush();
+      await flushAll();
     } catch (e) {
       if (!window.confirm(`Couldn't save your latest edits (${errorMessage(e)}). Switch anyway?`)) return false;
     }
@@ -114,13 +163,16 @@ export function App() {
   }
 
   async function newProject() {
-    if (await leaveProject(++switching.current)) reset();
+    if (await leaveProject(++switching.current)) {
+      setPanel(null);
+      reset();
+    }
   }
 
   // Saves pending edits first so the bundle matches what's on screen.
   async function exportBundle(id: string) {
     try {
-      await autosave.flush();
+      await flushAll();
       const a = document.createElement("a");
       a.href = exportUrl(id);
       a.download = "";
@@ -154,7 +206,8 @@ export function App() {
       setStoryboard(sb);
       setSectionDescriptions(project.section_descriptions ?? []);
       setPictures({ ...NO_PICTURES, ...project.pictures });
-      setStatus("");
+      setStep(sb ? "scenes" : sp ? "look" : "song");
+      setPanel(null);
       showPath(id);
     } catch (e) {
       if (token === switching.current) setStatus(errorMessage(e));
@@ -165,7 +218,7 @@ export function App() {
   async function process(id: string) {
     const gen = generation.current;
     const current = () => gen === generation.current;
-    await autosave.flush(true, id);
+    await details.flush(true, id);
     if (!current()) return;
     let s: ProcessStatus | null;
     try {
@@ -175,12 +228,20 @@ export function App() {
       throw e;
     }
     if (!s) return;
-    setProgress(s);
-    if (s.state === "error") throw new Error(s.error ?? "processing failed");
-    const [a, l] = await Promise.all([getAnalysis(id), getLyrics(id)]);
+    if (s.state === "error") {
+      setProgress(s);
+      throw new Error(s.error ?? "processing failed");
+    }
+    // The sections may have moved, and the plan, storyboard and directions with them.
+    const [a, l, sp, sb, project] = await Promise.all([getAnalysis(id), getLyrics(id), getStylePlan(id), getStoryboard(id), getProject(id)]);
     if (!current()) return;
     setAnalysis(a);
     setLyricsData(l);
+    setPlan(sp);
+    setStoryboard(sb);
+    setSectionDescriptions(project.section_descriptions ?? []);
+    setSelected(0);
+    setProgress(s);
     setReloadToken((n) => n + 1);
   }
 
@@ -188,8 +249,10 @@ export function App() {
     let gen = generation.current;
     try {
       let id = projectId;
-      if (!existing) {
+      if (existing) await flushAll();
+      else {
         if (!file) return;
+        await leaveProject(switching.current);
         setStatus("Uploading…");
         id = (await createProject(file, lyrics, location)).id;
         if (gen !== generation.current) {
@@ -210,21 +273,30 @@ export function App() {
     }
   }
 
-  // A direction typed in the scene editor is the section's note: it shows at once and is saved shortly after typing stops (or on leaving the box).
-  const directionTimer = useRef<number | undefined>(undefined);
-  const latestDirections = useRef<string[]>([]);
+  // A section's direction shows at once and is saved shortly after typing stops (or on leaving the box).
+  const pending = useRef<{ id: string; texts: string[]; timer: number } | null>(null);
+  async function saveDirections() {
+    const p = pending.current;
+    if (!p) return;
+    pending.current = null;
+    window.clearTimeout(p.timer);
+    try {
+      await saveSectionDescriptions(p.id, p.texts);
+    } catch (e) {
+      pending.current ??= p;
+      throw e;
+    }
+  }
+  const saveDirectionsNow = () => void saveDirections().catch((e) => setStatus(`Couldn't save the directions: ${errorMessage(e)}`));
   function setDirection(index: number, text: string, commit = false) {
     if (!projectId) return;
-    const id = projectId;
-    setSectionDescriptions((prev) => {
-      const next = sections.map((_, k) => (k === index ? text : (prev[k] ?? "")));
-      latestDirections.current = next;
-      return next;
-    });
-    window.clearTimeout(directionTimer.current);
-    const save = () => saveSectionDescriptions(id, latestDirections.current).catch((e) => setStatus(errorMessage(e)));
-    if (commit) void save();
-    else directionTimer.current = window.setTimeout(save, 700);
+    if (text !== (sectionDescriptions[index] ?? "")) {
+      const texts = sections.map((_, k) => (k === index ? text : (sectionDescriptions[k] ?? "")));
+      setSectionDescriptions(texts);
+      window.clearTimeout(pending.current?.timer);
+      pending.current = { id: projectId, texts, timer: window.setTimeout(saveDirectionsNow, 700) };
+    }
+    if (commit) saveDirectionsNow();
   }
 
   async function makePlan() {
@@ -233,7 +305,7 @@ export function App() {
     setPlanError("");
     setPlanBusy(true);
     try {
-      await autosave.flush(true);
+      await flushAll();
       const p = await createStylePlan(projectId);
       if (gen === generation.current) setPlan(p);
     } catch (e) {
@@ -243,10 +315,25 @@ export function App() {
     }
   }
 
+  // Everything is written first, so the re-indexing on the server starts from what's on screen.
+  async function editSections(build: () => SectionEdit[]) {
+    if (!projectId) return;
+    const gen = generation.current;
+    const edits = build();
+    await flushAll();
+    const applied = await saveSections(projectId, edits);
+    if (gen !== generation.current) return;
+    setAnalysis((a) => a && { ...a, sections: applied.sections, sections_edited: true });
+    setSectionDescriptions(applied.section_descriptions);
+    if (applied.plan) setPlan(applied.plan);
+    if (applied.storyboard) setStoryboard(applied.storyboard);
+    setSelected((i) => Math.min(i, applied.sections.length - 1));
+  }
+
   const audioSrc = projectId ? audioUrl(projectId) : "";
   const fps = settings.fps ?? FPS;
   const { width, height } = videoSize(settings);
-  const shownLyrics = settings.lyric_video === false ? null : lyricsData;
+  const filmed = settings.renderer === "blender";
   const pictureProps = useMemo(
     () => ({
       cover: projectId && pictures.cover ? { src: pictureUrl(projectId, pictures.cover) } : null,
@@ -255,190 +342,185 @@ export function App() {
     [projectId, pictures],
   );
   const inputProps = useMemo(
-    () => analysis && { analysis, lyrics: shownLyrics, plan, storyboard, meta, settings, audioSrc, pictures: pictureProps },
-    [analysis, shownLyrics, plan, storyboard, meta, settings, audioSrc, pictureProps],
+    () =>
+      analysis && {
+        analysis,
+        lyrics: settings.lyric_video === false ? null : lyricsData,
+        plan,
+        storyboard,
+        meta,
+        // The film always shows its scenes, so its sketch does too.
+        settings: filmed ? { ...settings, visual_mode: "scenes" as const } : settings,
+        audioSrc,
+        pictures: pictureProps,
+      },
+    [analysis, lyricsData, plan, storyboard, meta, settings, filmed, audioSrc, pictureProps],
   );
   const updatePlan = useCallback((f: (p: StylePlan) => StylePlan) => setPlan((p) => p && f(p)), []);
 
-  const sections = analysis?.sections ?? [];
-
-  // The player has its own playhead, so a lyric edit only shows if the player is looking at that moment.
+  // The player has its own playhead, so an edit only shows if the player is looking at that moment.
   const playerRef = useRef<PlayerRef>(null);
   const showAt = useCallback((seconds: number) => playerRef.current?.seekTo(Math.max(0, Math.round(seconds * fps))), [fps]);
-
-  // Unsaved plan and storyboard edits are written first, so the re-indexing on the server starts from what's on screen.
-  const saveArtifacts = async () => {
-    if (!projectId) return;
-    if (plan) await saveStylePlan(projectId, plan);
-    if (storyboard) await saveStoryboard(projectId, storyboard);
+  const selectSection = (i: number) => {
+    setSelected(i);
+    // A little way in, past the transition.
+    const s = sections[i];
+    if (s) showAt(s.start + Math.min(1, (s.end - s.start) / 2));
   };
-  const applySections = (applied: SectionsApplied) => {
-    setAnalysis((a) => a && { ...a, sections: applied.sections, sections_edited: true });
-    setSectionDescriptions(applied.section_descriptions);
-    if (applied.plan) setPlan(applied.plan);
-    if (applied.storyboard) setStoryboard(applied.storyboard);
+
+  const projectList = <ProjectList currentId={projectId} reloadToken={reloadToken} onOpen={openProject} onNew={newProject} onChanged={() => setReloadToken((n) => n + 1)} />;
+  const done: Record<Step, boolean> = { song: analysis !== null, lyrics: (lyricsData?.lines.length ?? 0) > 0, look: plan !== null, scenes: (storyboard?.scenes?.length ?? 0) > 0, render: false };
+  const analyzing = busy && progress && (
+    <div className="card notice" role="status">
+      <progress value={progress.progress} max={1} /> {Math.round(progress.progress * 100)}%, {progress.stage}
+    </div>
+  );
+  const analyze = () => {
+    if (analysis?.sections_edited && !window.confirm("Analyzing again replaces the sections you edited. Continue?")) return;
+    void run(true);
   };
 
   return (
-    <main className="app">
-      <header className="app-header">
+    <div className={projectId ? "shell" : "shell start"}>
+      <header className="topbar">
         <img src="/mark.svg" alt="" />
         <div className="brand">
           <span className="wordmark">Music Video Maker</span>
           <span className="mtf-label-acid mtf-caption subtitle">Built by Mitch The Fat</span>
         </div>
-        {projectPath && <span className="mtf-caption where" title={projectPath}>{projectPath}</span>}
-        <ApiKeyField />
-      </header>
-      <ProjectList
-        currentId={projectId}
-        reloadToken={reloadToken}
-        onOpen={openProject}
-        onNew={newProject}
-        onChanged={() => setReloadToken((n) => n + 1)}
-      />
-
-      <section className="panel">
-        <h2>{projectId ? "Project" : "New project"}</h2>
         {projectId && (
-          <div className="btn-row spaced">
-            <button className="btn btn-secondary btn-compact" onClick={() => setBrowsing("saveAs")}>Save as…</button>
-            <button className="btn btn-secondary btn-compact" onClick={() => exportBundle(projectId)}>Export .mvm</button>
-            <span className="hint">
-              Song details, lyrics and settings save automatically. Save the style plan and storyboard with their own buttons.
-            </span>
-            {autosave.state === "saving" && <span className="hint">Saving…</span>}
-            {autosave.state === "saved" && <span className="hint">Saved</span>}
-            {autosave.state === "error" && <span className="error">Couldn't save: {autosave.error}</span>}
-          </div>
+          <button className="project-now" title={projectPath || undefined} onClick={() => setPanel("projects")}>
+            <strong>{meta.title || "(untitled)"}</strong>
+            <span>{meta.artist || "Projects"} ▾</span>
+          </button>
         )}
-        <label className="form-row" style={{ marginTop: 16 }}>
-          <span className="field-label">Audio (mp3)</span>
-          <input key={projectId ?? "new"} type="file" accept="audio/mpeg,.mp3" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-        </label>
-        {!projectId && (
-          <div className="form-row">
-            <span className="field-label">Location</span>
-            <div className="row tight">
-              <input className="grow" value={location} placeholder="Default (the app's projects folder)" onChange={(e) => setLocation(e.target.value)} />
-              <button className="btn btn-ghost btn-compact" onClick={() => setBrowsing("location")}>Browse…</button>
-            </div>
-          </div>
-        )}
-        <label className="form-row">
-          <span className="field-label">Lyrics</span>
-          <textarea rows={6} value={lyrics} onChange={(e) => setLyrics(e.target.value)} />
-          <span className="hint">
-            Put a tag on its own line, like [scene], [scene 1] or [Chorus], to start a new section at the next line. When you run Analysis and alignment, the tags become the song's sections (and carry the old sections' style and scenes over); they are never shown in the video.
-          </span>
-        </label>
-      </section>
+        <span className="save-state" role="status">
+          {projectId && (saveError ? <span className="error" title={saveError}>Couldn't save: {saveError}</span> : saving ? "Saving…" : saved ? "All changes saved" : "")}
+        </span>
+        {!hasKey && <button className="btn btn-ghost btn-small" onClick={() => setPanel("settings")}>Add Claude API key</button>}
+        <button className="btn btn-secondary btn-small" onClick={() => setPanel("settings")}>Video settings</button>
+      </header>
 
-      <DetailsForm meta={meta} settings={settings} onMeta={setMeta} onSettings={setSettings} />
-      {projectId && <PicturesPanel projectId={projectId} pictures={pictures} slideshow={settings.renderer === "slideshow"} onChange={setPictures} />}
-      <div className="btn-row spaced">
-        <button className="btn btn-primary" disabled={!file || busy} onClick={() => run(false)}>{projectId ? "Upload as new project" : "Analyze & align"}</button>
-        {projectId && <button className="btn btn-secondary" disabled={busy} onClick={() => {
-            if (analysis?.sections_edited && !window.confirm("Re-running analysis replaces the sections you edited. Continue?")) return;
-            run(true);
-          }}>Re-run analysis &amp; alignment</button>}
-        {status}
-      </div>
-      {progress && busy && (
-        <p>
-          <progress value={progress.progress} max={1} /> {Math.round(progress.progress * 100)}% — {progress.stage}
-        </p>
+      {!projectId && (
+        <Home projects={projectList} file={file} onFile={setFile} lyrics={lyrics} onLyrics={setLyrics} meta={meta} onMeta={setMeta} settings={settings} onSettings={setSettings} location={location} onLocation={setLocation} onCreate={() => run(false)} status={status} />
       )}
-      {progress?.state === "error" && <p className="error">Processing failed: {progress.error}</p>}
-      {analysis && projectId && (
-        <Fragment key={projectId}>
-          <DebugView analysis={analysis} />
-          {lyricsData && <LrcEditor projectId={projectId} audioSrc={audioSrc} analysis={analysis} lyrics={lyricsData} onChange={setLyricsData} onShow={showAt} />}
-          <SectionsPanel projectId={projectId} sections={sections} descriptions={sectionDescriptions} edited={analysis.sections_edited ?? false} beforeEdit={saveArtifacts} onChange={setSectionDescriptions} onApplied={applySections} />
-          <div className="row spaced">
-            <label>
-              Opus 5.5 effort{" "}
-              <select
-                value={settings.style_effort ?? "high"}
-                onChange={(e) => {
-                  setSettings({ ...settings, style_effort: e.target.value as StyleEffort });
-                }}
-              >
-                {EFFORTS.map((x) => (
-                  <option key={x}>{x}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Visual mode{" "}
-              <select
-                value={settings.visual_mode ?? "abstract"}
-                onChange={(e) => {
-                  setSettings({ ...settings, visual_mode: e.target.value as VisualMode });
-                }}
-              >
-                {VISUAL_MODES.map((x) => (
-                  <option key={x}>{x}</option>
-                ))}
-              </select>
-            </label>
-            <label title="Cut each scene into wide, medium and close shots on the downbeats. Off keeps one slowly pushing shot per scene.">
-              <input
-                type="checkbox"
-                checked={settings.auto_cuts ?? true}
-                disabled={(settings.visual_mode ?? "abstract") === "abstract"}
-                onChange={(e) => setSettings({ ...settings, auto_cuts: e.target.checked })}
-              />{" "}
-              Auto-cuts
-            </label>
-            <button className="btn btn-primary" disabled={planBusy} onClick={makePlan}>
-              {planBusy ? "Generating…" : plan ? "Regenerate style plan" : "Generate style plan"}
-            </button>
-            {planBusy && <span className="hint">Asking Claude — this can take up to a minute at higher effort levels.</span>}
-          </div>
-          {planError && <p className="error">Style plan failed: {planError}</p>}
-          {plan && <StylePlanEditor projectId={projectId} plan={plan} sections={sections} lyricVideo={settings.lyric_video ?? true} onChange={updatePlan} />}
-          <StoryboardEditor projectId={projectId} board={storyboard} sections={sections} sectionDescriptions={sectionDescriptions} onDirection={setDirection} lyrics={lyricsData} onChange={setStoryboard} />
-          {inputProps && (
-            <Player
-              ref={playerRef}
-              component={MusicVideo}
-              inputProps={inputProps}
-              durationInFrames={Math.ceil(analysis.duration * fps)}
-              compositionWidth={width}
-              compositionHeight={height}
-              fps={fps}
-              controls
-              style={PLAYER_STYLE}
-            />
+
+      {projectId && (
+        <WithBoard key={projectId} projectId={projectId} board={storyboard} onChange={setStoryboard} flush={flushAll} onDrawing={setDrawing}>
+          {(board) => (<>
+          <nav className="rail" aria-label="Steps">
+            {STEPS.map(([id, name, about], n) => (
+              <button key={id} className={step === id ? "on" : undefined} aria-current={step === id ? "step" : undefined} disabled={!analysis && id !== "song" && id !== "lyrics"} onClick={() => setStep(id)}>
+                <span className="num">{done[id] ? "✓" : n + 1}</span>
+                <strong>{name}</strong>
+                <small>{about}</small>
+              </button>
+            ))}
+          </nav>
+
+          <main className="work">
+            {status && <p className="card notice" role="status">{status}</p>}
+            {analyzing}
+            {step === "song" && (
+              <>
+                <div className="step-head">
+                  <div>
+                    <h1>Song</h1>
+                    <p className="hint">The more Claude knows about the song, the better the scenes fit it.</p>
+                  </div>
+                  {!analysis && <button className="btn btn-primary" disabled={busy} onClick={analyze}>Analyze</button>}
+                </div>
+                <DetailsForm meta={meta} onMeta={setMeta} />
+                <PicturesPanel projectId={projectId} pictures={pictures} slideshow={settings.renderer === "slideshow"} onChange={setPictures} />
+                {analysis && (
+                  <details className="panel">
+                    <summary>What was heard in the audio</summary>
+                    <DebugView analysis={analysis} />
+                    <button className="btn btn-secondary btn-small" disabled={busy} onClick={analyze}>Analyze again</button>
+                  </details>
+                )}
+                <details className="panel">
+                  <summary>Copy, export or change the audio</summary>
+                  <div className="row tight spaced">
+                    <button className="btn btn-secondary btn-small" onClick={() => setPanel("saveAs")}>Save a copy…</button>
+                    <button className="btn btn-secondary btn-small" onClick={() => exportBundle(projectId)}>Export .mvm</button>
+                  </div>
+                  <label className="form-row">
+                    <span className="field-label">Use these details with another mp3, as a new project</span>
+                    <input type="file" accept="audio/mpeg,.mp3" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+                  </label>
+                  <button className="btn btn-secondary btn-small" disabled={!file || busy} onClick={() => run(false)}>Create new project</button>
+                  {projectPath && <p className="hint">This project is in <code>{projectPath}</code></p>}
+                </details>
+              </>
+            )}
+            {step === "lyrics" && (
+              <>
+                <div className="step-head">
+                  <div>
+                    <h1>Lyrics</h1>
+                    <p className="hint">The words, and when each one is sung.</p>
+                  </div>
+                </div>
+                <Tabs label="Lyrics" value={lyricsData && analysis ? lyricsTab : "text"} onChange={setLyricsTab} tabs={lyricsData && analysis ? [["timing", "Timing"], ["text", "Words and sections"]] : [["text", "Words and sections"]]} />
+                {lyricsData && analysis && lyricsTab === "timing" ? (
+                  <LrcEditor projectId={projectId} audioSrc={audioSrc} analysis={analysis} lyrics={lyricsData} onChange={setLyricsData} onShow={showAt} />
+                ) : (
+                  <section className="panel">
+                    <label className="form-row">
+                      <span className="field-label">Lyrics</span>
+                      <textarea rows={18} value={lyrics} onChange={(e) => setLyrics(e.target.value)} />
+                    </label>
+                    <p className="hint">A tag on its own line, like [Chorus] or [scene 2], starts a new section at the next line. Tags never show in the video. Changes here take effect when you time the lyrics again; scenes and looks move with their sections.</p>
+                    <button className="btn btn-secondary btn-small" disabled={busy} onClick={analyze}>{analysis ? "Time the lyrics again" : "Analyze and time the lyrics"}</button>
+                  </section>
+                )}
+              </>
+            )}
+            {step === "look" && <LookPanel plan={plan} busy={planBusy} error={planError} hasKey={hasKey} filmed={filmed} onGenerate={makePlan} onChange={updatePlan} />}
+            {step === "scenes" && (
+              <StoryPanel
+                board={board}
+                sections={sections}
+                directions={sectionDescriptions}
+                lyrics={lyricsData}
+                filmed={filmed}
+                hidden={(settings.renderer ?? "remotion") === "remotion" && (settings.visual_mode ?? "abstract") === "abstract"}
+                onShowScenes={() => setSettings({ ...settings, visual_mode: "scenes" })}
+                hasKey={hasKey}
+                selected={selected}
+                onSelect={selectSection}
+                onShow={showAt}
+              />
+            )}
+            {step === "render" && analysis && <ExportPanel projectId={projectId} settings={settings} onSettings={setSettings} width={width} height={height} duration={analysis.duration} flush={flushAll} onOpenSettings={() => setPanel("settings")} />}
+          </main>
+
+          {analysis && inputProps && (
+            <>
+              <aside className="side">
+                <PreviewPanel projectId={projectId} player={playerRef} inputProps={inputProps} duration={analysis.duration} fps={fps} width={width} height={height} filmed={filmed} flush={flushAll} />
+                <Inspector projectId={projectId} index={selected} sections={sections} sectionsEdited={analysis.sections_edited ?? false} board={board} plan={plan} onPlan={updatePlan} flush={flushAll} direction={sectionDescriptions[selected] ?? ""} onDirection={setDirection} onSections={editSections} filmed={filmed} lyricVideo={settings.lyric_video ?? true} hasKey={hasKey} />
+              </aside>
+              <Timeline analysis={analysis} scenes={(storyboard?.scenes ?? []) as Scene[]} filmed={filmed} selected={selected} onSelect={selectSection} player={playerRef} fps={fps} />
+            </>
           )}
-          <ExportPanel projectId={projectId} renderer={settings.renderer ?? "remotion"} />
-        </Fragment>
+          </>)}
+        </WithBoard>
       )}
 
-      {browsing === "location" && (
-        <FolderBrowser
-          title="Choose where the project is saved"
-          mode="pickDir"
-          confirmLabel="Use this folder"
-          start={location}
-          onCancel={() => setBrowsing(null)}
-          onPick={(path) => {
-            setLocation(path);
-            setBrowsing(null);
-          }}
-        />
-      )}
-      {browsing === "saveAs" && projectId && (
+      {panel === "settings" && <SettingsDrawer settings={settings} onSettings={setSettings} onClose={() => setPanel(null)} />}
+      {panel === "projects" && <Overlay title="Projects" onClose={() => setPanel(null)}>{projectList}</Overlay>}
+      {panel === "saveAs" && projectId && (
         <FolderBrowser
           title="Save a copy of this project in…"
           mode="pickDir"
           confirmLabel="Save here"
-          onCancel={() => setBrowsing(null)}
+          onCancel={() => setPanel(null)}
           onPick={async (path) => {
-            setBrowsing(null);
+            setPanel(null);
             try {
-              await autosave.flush(true);
+              await flushAll();
               const copy = await saveProjectAs(projectId, path, meta.title ?? "");
               setReloadToken((n) => n + 1);
               await openProject(copy.id);
@@ -448,6 +530,6 @@ export function App() {
           }}
         />
       )}
-    </main>
+    </div>
   );
 }

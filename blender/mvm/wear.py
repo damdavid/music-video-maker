@@ -10,6 +10,8 @@ from . import materials
 from .body import FORE_ARM, SHOULDER_X, SHOULDER_Z, TORSO_LEN, UPPER_ARM
 
 _meshes: dict = {}
+# Made of cloth on a lifelike figure (see human.py); the simple figure keeps its plain colours.
+CLOTHS = ("hatmain", "hatband", "hatpom", "hatbrim", "scarf", "pack", "packpocket", "strap", "plume", "armor-leather", "umbrella-main", "flag-main", "sash")
 # The guitar's far arm in 3D: [upper, lower] angles and how far it swings out to the side (degrees).
 GUITAR_ARM = (40.0, 30.0)
 GUITAR_ABDUCT = 62.0
@@ -101,6 +103,8 @@ def between(name: str, parent, a, b, radius: float, mat, shape: str = "cyl"):
 
 
 def _mat(fig, name: str, color: str, rough: float = 0.6, metal: float = 0.0):
+    if getattr(fig, "real", False) and name in CLOTHS and (getattr(fig, "hat", None) == "beanie" or not name.startswith("hat")):
+        return materials.cloth(f"{fig.name}-{name}", color, 0.9)
     return materials.principled(f"{fig.name}-{name}", color, rough, metal)
 
 
@@ -114,7 +118,7 @@ def _shade(color: str, d: int) -> str:
 
 def add_hat(fig, hat: str, colors: dict) -> None:
     H = fig.h
-    main = _mat(fig, "hatmain", colors["accent"], 0.7)
+    main = _mat(fig, "hatmain", colors["accent"], *((0.35, 0.9) if hat == "helmet" else (0.7, 0.0)))
     band = _mat(fig, "hatband", _shade(colors["accent"], -50), 0.6)
     head, n = fig.head, f"{fig.name}-hat"
     # The skull is about 0.047 H wide and 0.062 H deep, topping out at 0.145 H; hats sit on the hair, a touch larger.
@@ -130,7 +134,7 @@ def add_hat(fig, hat: str, colors: dict) -> None:
         part(f"{n}-pom", head, "sphere", (0, 0.004 * H, 0.158 * H), (0.016 * H,) * 3, _mat(fig, "hatpom", _shade(colors["accent"], 40), 0.9))
     elif hat == "cap":
         part(f"{n}-dome", head, "sphere", (0, 0.004 * H, 0.098 * H), (0.055 * H, 0.07 * H, 0.052 * H), main)
-        part(f"{n}-visor", head, "sphere", (0, -0.068 * H, 0.104 * H), (0.05 * H, 0.046 * H, 0.004 * H), band, (math.radians(-8), 0, 0))
+        part(f"{n}-visor", head, "sphere", (0, -0.078 * H, 0.1 * H), (0.048 * H, 0.05 * H, 0.0045 * H), band, (math.radians(10), 0, 0))
         part(f"{n}-button", head, "sphere", (0, 0.004 * H, 0.15 * H), (0.007 * H,) * 3, band)
     elif hat == "top_hat":
         part(f"{n}-brim", head, "cyl", (0, 0.0, 0.108 * H), (0.082 * H, 0.094 * H, 0.005 * H), main)
@@ -217,11 +221,12 @@ def add_outfit_details(fig, outfit: str, colors: dict) -> None:
         metal = _mat(fig, "armor", colors["accent"], 0.32, 0.85)
         leather = _mat(fig, "armor-leather", colors["bottom"], 0.8)
         shoulder_x = SHOULDER_X * fig.gender_scale() * H
-        part(f"{n}-chest", spine, "sphere", (0, -0.008 * H, 0.185 * H), (0.126 * H, 0.09 * H, 0.118 * H), metal)
-        part(f"{n}-belly", spine, "sphere", (0, -0.004 * H, 0.085 * H), (0.108 * H, 0.078 * H, 0.07 * H), metal)
-        part(f"{n}-rim", spine, "torus:0.14", (0, 0.004 * H, (TORSO_LEN - 0.012) * H), (0.058 * H, 0.05 * H, 0.058 * H), metal)
+        if not getattr(fig, "real", False):  # a lifelike figure's breastplate is shaped to the body instead
+            part(f"{n}-chest", spine, "sphere", (0, -0.008 * H, 0.185 * H), (0.126 * H, 0.09 * H, 0.118 * H), metal)
+            part(f"{n}-belly", spine, "sphere", (0, -0.004 * H, 0.085 * H), (0.108 * H, 0.078 * H, 0.07 * H), metal)
+            part(f"{n}-rim", spine, "torus:0.14", (0, 0.004 * H, (TORSO_LEN - 0.012) * H), (0.058 * H, 0.05 * H, 0.058 * H), metal)
         part(f"{n}-belt", spine, "torus:0.1", (0, 0, 0.012 * H), (0.114 * H, 0.084 * H, 0.114 * H), leather)
-        for sx in (-1, 1):
+        for sx in (-1, 1) if not getattr(fig, "real", False) else ():
             part(f"{n}-pauldron", spine, "sphere", (sx * shoulder_x, 0, SHOULDER_Z * H), (0.054 * H, 0.054 * H, 0.046 * H), metal)
         for side in ("L", "R"):
             part(f"{n}-bracer", fig.elbow[side], "cyl", (0, 0, -0.08 * H), (0.027 * H, 0.027 * H, 0.11 * H), metal)
@@ -245,6 +250,39 @@ def add_outfit_details(fig, outfit: str, colors: dict) -> None:
 
 
 # ------------------------------------------------------------------ held items
+
+
+def _guitar_body(name: str, parent, k: float, sides, top):
+    """An acoustic guitar's body: the waisted outline, 9 cm deep, lying along Z with its faces along Y."""
+    points = ((-0.25, 0.0), (-0.24, 0.085), (-0.2, 0.152), (-0.135, 0.185), (-0.06, 0.175), (0.01, 0.138), (0.065, 0.122), (0.125, 0.134), (0.175, 0.138), (0.215, 0.116), (0.24, 0.066), (0.248, 0.0))
+    full = [*points, *[(z, -x) for z, x in reversed(points[1:-1])]]
+    ring, n = [], len(full)
+    for i in range(n):  # a smooth curve through the points
+        a, b, c, e = (full[(i + q) % n] for q in (-1, 0, 1, 2))
+        for q in range(6):
+            u = q / 6
+            z, x = (0.5 * (2 * b[w] + (c[w] - a[w]) * u + (2 * a[w] - 5 * b[w] + 4 * c[w] - e[w]) * u**2 + (3 * b[w] - a[w] - 3 * c[w] + e[w]) * u**3) for w in (0, 1))
+            ring.append((x * k, z * k))
+    bm = bmesh.new()
+    d = 0.046 * k
+    front, back = ([bm.verts.new((x, y, z)) for x, z in ring] for y in (-d, d))
+    for face in (list(reversed(front)), back):
+        bm.faces.new(face).material_index = 1
+    for i in range(len(ring)):
+        q = (i + 1) % len(ring)
+        bm.faces.new((front[i], front[q], back[q], back[i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.materials.append(sides)
+    mesh.materials.append(top)
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    obj.parent = parent
+    bevel = obj.modifiers.new("edge", "BEVEL")
+    bevel.width, bevel.segments = 0.004 * k, 2
+    return obj
 
 
 class Held:
@@ -283,8 +321,8 @@ class Held:
             torus(f"{n}-handle", g, (0, 0, -0.098 * H), 0.024 * H, 0.004 * H, dark, (math.radians(90), 0, 0))
             part(f"{n}-latch", g, "cube", (0, -0.0205 * H, -0.145 * H), (0.03 * H, 0.002 * H, 0.012 * H), _mat(fig, "latch", "#d8c070", 0.3, 0.9))
         elif kind == "microphone":
-            between(f"{n}-handle", g, (0, 0, -0.025 * H), (0, 0, 0.05 * H), 0.008 * H, dark)
-            part(f"{n}-ball", g, "sphere", (0, 0, 0.068 * H), (0.017 * H,) * 3, _mat(fig, "micball", "#b9bcc6", 0.35, 0.8))
+            between(f"{n}-handle", g, (0, 0, -0.045 * H), (0, 0, 0.052 * H), 0.0072 * H, dark)
+            part(f"{n}-ball", g, "sphere", (0, 0, 0.062 * H), (0.0135 * H,) * 3, _mat(fig, "micball", "#b9bcc6", 0.35, 0.8))
         elif kind == "flowers":
             self.tilt = -10.0
             part(f"{n}-wrap", g, "cone", (0, 0, 0.0), (0.03 * H, 0.03 * H, 0.08 * H), _mat(fig, "wrap", "#f2ecdb", 0.8), (math.pi, 0, 0))
@@ -352,23 +390,37 @@ class Held:
         fore = Euler((math.radians(-GUITAR_ARM[1]), 0.0, 0.0), "XYZ").to_matrix()
         hand = sh + upper @ Vector((0.0, 0.0, -UPPER_ARM * H)) + upper @ fore @ Vector((0.0, 0.0, -(FORE_ARM + 0.03) * H))
         centre = Vector((0.0, -0.105 * H, 0.04 * H))
+        self.neck, self.strings = hand, centre  # where the hands go, in the spine's frame
         axis = (hand - centre).normalized()
         front = Vector((0.0, -1.0, 0.0))
         y_axis = (front - axis * front.dot(axis)).normalized()  # the thin direction: the guitar's face looks to the front
         x_axis = y_axis.cross(axis)
         quat = Matrix((x_axis, y_axis, axis)).transposed().to_quaternion()
-        for name, offset, size in (("lower", 0.0, (0.085 * H, 0.03 * H, 0.1 * H)), ("upper", 0.085 * H, (0.065 * H, 0.03 * H, 0.075 * H))):
-            o = part(f"{fig.name}-guitar-{name}", fig.spine, "sphere", centre + axis * offset, size, wood)
+        body = _guitar_body(f"{fig.name}-guitar-body", fig.spine, H / 1.75, wood, _mat(fig, "guitar-top", _shade(c["accent"], 28), 0.3))
+        body.location, body.rotation_mode, body.rotation_quaternion = centre, "QUATERNION", quat
+
+        def put(name, shape, at, size, mat, rot=None):
+            """Placed in the guitar's own frame: across the strings, out of its face (toward -y), along the neck."""
+            k = H / 1.75
+            o = part(f"{fig.name}-guitar-{name}", fig.spine, shape, centre + quat @ (Vector(at) * k), tuple(v * k for v in size), mat)
             o.rotation_mode = "QUATERNION"
-            o.rotation_quaternion = quat
-        end = hand + axis * 0.07 * H
-        between(f"{fig.name}-guitar-neck", fig.spine, centre + axis * 0.12 * H, end, 0.011 * H, dark)
-        head = part(f"{fig.name}-guitar-head", fig.spine, "cube", end + axis * 0.03 * H, (0.026 * H, 0.012 * H, 0.06 * H), dark)
-        head.rotation_mode = "QUATERNION"
-        head.rotation_quaternion = quat
-        hole = part(f"{fig.name}-guitar-hole", fig.spine, "cyl", centre + front * 0.03 * H, (0.024 * H, 0.024 * H, 0.004 * H), _mat(fig, "guitar-hole", "#0c0806", 0.5))
-        hole.rotation_mode = "QUATERNION"
-        hole.rotation_quaternion = quat @ Euler((math.radians(90), 0, 0)).to_quaternion()
+            o.rotation_quaternion = quat @ rot if rot else quat
+            return o
+
+        # The face is on the side turned to the audience.
+        out = -1.0 if (quat @ Vector((0.0, -1.0, 0.0))).dot(front) > 0 else 1.0
+        flat = Euler((math.radians(90), 0, 0)).to_quaternion()
+        reach = max((hand - centre).length / (H / 1.75) + 0.1, 0.6)
+        black, metal = _mat(fig, "guitar-hole", "#0c0806", 0.5), _mat(fig, "guitar-metal", "#cfcabb", 0.25, 0.9)
+        put("neck", "cube", (0, out * 0.036, (0.2 + reach) / 2), (0.05, 0.024, reach - 0.2), _mat(fig, "guitar-neck", "#5b3a22", 0.45))
+        put("board", "cube", (0, out * 0.05, (0.13 + reach) / 2), (0.052, 0.006, reach - 0.13), dark)
+        put("head", "cube", (0, out * 0.03, reach + 0.08), (0.074, 0.018, 0.17), _mat(fig, "guitar-neck", "#5b3a22", 0.45))
+        put("hole", "cyl", (0, out * 0.0475, 0.09), (0.047, 0.047, 0.002), black, flat)
+        put("bridge", "cube", (0, out * 0.051, -0.11), (0.13, 0.01, 0.026), dark)
+        for k in range(6):
+            x = (k - 2.5) * 0.0075
+            put(f"string{k}", "cyl", (x, out * 0.058, (reach - 0.11) / 2), (0.0008 + 0.0002 * k, 0.0008 + 0.0002 * k, reach + 0.11), metal)
+            put(f"peg{k}", "cyl", ((0.045 if k % 2 else -0.045), out * 0.03, reach + 0.03 + 0.045 * (k // 2)), (0.006, 0.006, 0.02), metal, Euler((0, math.radians(90), 0)).to_quaternion())
         strap = _mat(fig, "strap", "#171a2b", 0.8)
         between(f"{fig.name}-guitar-strap", fig.spine, (-SHOULDER_X * 0.7 * H, -0.075 * H, (TORSO_LEN - 0.01) * H), (0.04 * H, -0.09 * H, 0.04 * H), 0.004 * H, strap)
 

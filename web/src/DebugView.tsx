@@ -51,8 +51,8 @@ export function DebugView({ analysis }: { analysis: AnalysisData }) {
   }, [analysis]);
 
   return (
-    <div className="panel">
-      <p className="mtf-label">
+    <div>
+      <p className="hint">
         {analysis.bpm.toFixed(1)} BPM · {analysis.key} · {analysis.duration.toFixed(1)}s · {analysis.beats.length} beats ·{" "}
         {analysis.sections.length} sections
       </p>

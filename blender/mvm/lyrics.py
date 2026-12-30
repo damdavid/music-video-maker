@@ -61,7 +61,7 @@ def _word_material(name: str, base: str, hi: str, t0: float, t1: float, fps: int
     nt.links.new(mix.outputs[0], out.inputs["Surface"])
     mat.surface_render_method = "BLENDED"
     a0, a1, b0, b1 = fade
-    for frame, value in ((a0 - 1, 0.0), (a0, 0.0), (a1, peak), (b0, peak), (b1, 0.0), (b1 + 1, 0.0)):
+    for frame, value in ((a0 - 1, 0.0), (a0, 0.0), (a1, 1.0), (b0, 1.0), (b1, 0.0), (b1 + 1, 0.0)):
         mix.inputs["Fac"].default_value = value
         mix.inputs["Fac"].keyframe_insert("default_value", frame=frame)
     rgb = materials._rgba(base)
@@ -121,7 +121,7 @@ def build(scene, cam_obj, lines: list[dict], fps: int, palette: tuple[str, str],
             scene.collection.objects.link(obj)
             obj.parent = anchor
             objs.append(obj)
-        bpy.context.view_layer.update()
+        scene.view_layers[0].update()
         widths = [o.dimensions.x for o in objs]
         # Wrap into rows that fit the frame.
         rows, row, row_w = [], [], 0.0
@@ -317,7 +317,7 @@ def build_title(scene, cam_obj, title: str, artist: str, window_s: float, fps: i
         obj.location = (0.0, y, -DEPTH)
         curve.materials.append(fade_material(f"title-{len(made)}", color, fade))
         made.append(obj)
-    bpy.context.view_layer.update()
+    scene.view_layers[0].update()
     max_width = half_w * 1.7
     for obj in made:
         if obj.dimensions.x > max_width:

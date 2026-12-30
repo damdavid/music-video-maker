@@ -16,8 +16,8 @@ export function ApiKeyField() {
     return (
       <div className="api-key">
         <span className="mtf-caption">Claude API key ••••{key.slice(-4)}</span>
-        <button className="btn btn-secondary btn-compact" onClick={() => setEditing(true)}>Change</button>
-        <button className="btn btn-secondary btn-compact" onClick={() => setApiKey("")}>Remove</button>
+        <button className="btn btn-secondary btn-small" onClick={() => setEditing(true)}>Change</button>
+        <button className="btn btn-secondary btn-small" onClick={() => setApiKey("")}>Remove</button>
       </div>
     );
   }
@@ -40,9 +40,9 @@ export function ApiKeyField() {
         onChange={(e) => setDraft(e.target.value)}
         title="Stored only in this browser and sent to the local backend with each Claude request"
       />
-      <button className="btn btn-primary btn-compact" type="submit" disabled={!draft.trim()}>Save</button>
+      <button className="btn btn-primary btn-small" type="submit" disabled={!draft.trim()}>Save</button>
       {editing && (
-        <button className="btn btn-secondary btn-compact" type="button" onClick={() => { setDraft(""); setEditing(false); }}>Cancel</button>
+        <button className="btn btn-secondary btn-small" type="button" onClick={() => { setDraft(""); setEditing(false); }}>Cancel</button>
       )}
     </form>
   );

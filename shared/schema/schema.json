@@ -142,6 +142,16 @@
           "title": "Renderer",
           "type": "string"
         },
+        "quality": {
+          "default": "standard",
+          "enum": [
+            "fast",
+            "standard",
+            "film"
+          ],
+          "title": "Quality",
+          "type": "string"
+        },
         "title_card": {
           "default": true,
           "title": "Title Card",
@@ -777,6 +787,55 @@
       "title": "RenderStatus",
       "type": "object"
     },
+    "RealismStatus": {
+      "description": "Whether the realistic renderer's people, motion and places are on this computer.",
+      "properties": {
+        "ready": {
+          "title": "Ready",
+          "type": "boolean"
+        },
+        "blender": {
+          "description": "Blender itself was found",
+          "title": "Blender",
+          "type": "boolean"
+        },
+        "downloading": {
+          "default": false,
+          "title": "Downloading",
+          "type": "boolean"
+        },
+        "stage": {
+          "default": "",
+          "title": "Stage",
+          "type": "string"
+        },
+        "progress": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Progress",
+          "type": "number"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        }
+      },
+      "required": [
+        "ready",
+        "blender"
+      ],
+      "title": "RealismStatus",
+      "type": "object"
+    },
     "ProjectSummary": {
       "properties": {
         "id": {
@@ -914,6 +973,16 @@
           ],
           "default": null,
           "title": "Gender"
+        },
+        "age": {
+          "default": "young",
+          "enum": [
+            "young",
+            "middle",
+            "old"
+          ],
+          "title": "Age",
+          "type": "string"
         },
         "hair": {
           "default": "short",
@@ -1322,6 +1391,46 @@
           "title": "Include",
           "type": "array"
         },
+        "location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Location"
+        },
+        "lighting": {
+          "anyOf": [
+            {
+              "enum": [
+                "natural",
+                "golden",
+                "moody",
+                "silhouette",
+                "neon",
+                "stage"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lighting"
+        },
+        "shots": {
+          "items": {
+            "$ref": "#/$defs/Shot"
+          },
+          "maxItems": 8,
+          "title": "Shots",
+          "type": "array"
+        },
         "direction_used": {
           "default": "",
           "maxLength": 2000,
@@ -1417,6 +1526,25 @@
           ],
           "default": null,
           "title": "Expression"
+        },
+        "manner": {
+          "anyOf": [
+            {
+              "enum": [
+                "tender",
+                "joyful",
+                "confident",
+                "weary",
+                "restless"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Manner"
         },
         "placement": {
           "default": "center",
@@ -1528,6 +1656,71 @@
       "title": "SceneObject",
       "type": "object"
     },
+    "Shot": {
+      "description": "One camera setup. The realistic renderer plays a scene's shots in order, cutting on the downbeats.",
+      "properties": {
+        "size": {
+          "default": "medium",
+          "enum": [
+            "wide",
+            "full",
+            "medium",
+            "close",
+            "extreme_close"
+          ],
+          "title": "Size",
+          "type": "string"
+        },
+        "angle": {
+          "default": "eye",
+          "enum": [
+            "eye",
+            "low",
+            "high",
+            "profile",
+            "behind",
+            "over_shoulder"
+          ],
+          "title": "Angle",
+          "type": "string"
+        },
+        "move": {
+          "default": "push_in",
+          "enum": [
+            "static",
+            "push_in",
+            "pull_out",
+            "orbit",
+            "track",
+            "crane",
+            "handheld"
+          ],
+          "title": "Move",
+          "type": "string"
+        },
+        "subject": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Subject"
+        },
+        "hold": {
+          "default": 1.0,
+          "maximum": 3,
+          "minimum": 0.5,
+          "title": "Hold",
+          "type": "number"
+        }
+      },
+      "title": "Shot",
+      "type": "object"
+    },
     "Wear": {
       "description": "What a character wears in one scene instead of their usual look; a field left out keeps the cast's own.",
       "properties": {
@@ -1614,6 +1807,12 @@
             "freeform"
           ],
           "title": "Illustration",
+          "type": "string"
+        },
+        "treatment": {
+          "default": "",
+          "maxLength": 4000,
+          "title": "Treatment",
           "type": "string"
         },
         "cast": {

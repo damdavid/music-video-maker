@@ -1,4 +1,4 @@
-import type { Action, BackgroundPreset, Character, SceneCharacter, Storyboard, StyleSection, CameraMotion, CustomObject, Expression, Hair, Look, LyricAnimation, Outfit, Placement, Setting, StyleEffort, TimeOfDay, TransitionIn, TypographyStyle, VisualMode, Weather } from "../../shared/types";
+import type { Action, Age, BackgroundPreset, Character, SceneCharacter, Storyboard, StyleSection, CameraMotion, CustomObject, Expression, Hair, Look, LyricAnimation, Outfit, Placement, Quality, Setting, Settings, Shot, StyleEffort, TimeOfDay, TransitionIn, TypographyStyle, VisualMode, Weather } from "../../shared/types";
 
 // Must match the Literals in backend/app/models.py; `satisfies` flags values the types don't allow.
 export const VISUAL_PRESETS = ["gradientFlow", "particleField", "spectrumRings", "geometricGrid", "tunnel", "waveformRibbon", "ripples", "halftoneBloom", "orbits"] as const satisfies readonly BackgroundPreset[];
@@ -35,3 +35,27 @@ export const legacyGender = (hair: Hair | undefined, outfit: Outfit | undefined)
 export const PROP_KINDS = ["lamp", "bench", "tree", "house", "suitcase", "campfire", "fence", "signpost"] as const;
 export const ILLUSTRATIONS = ["library", "freeform"] as const;
 export const OBJECT_SIZES = ["small", "medium", "large"] as const satisfies readonly NonNullable<CustomObject["size"]>[];
+
+// For the realistic renderer.
+export const AGES = ["young", "middle", "old"] as const satisfies readonly Age[];
+export const MANNERS = ["tender", "joyful", "confident", "weary", "restless"] as const satisfies readonly NonNullable<SceneCharacter["manner"]>[];
+export const LIGHTINGS = ["natural", "golden", "moody", "silhouette", "neon", "stage"] as const;
+export const SHOT_SIZES = ["wide", "full", "medium", "close", "extreme_close"] as const satisfies readonly NonNullable<Shot["size"]>[];
+export const SHOT_ANGLES = ["eye", "low", "high", "profile", "behind", "over_shoulder"] as const satisfies readonly NonNullable<Shot["angle"]>[];
+export const SHOT_MOVES = ["static", "push_in", "pull_out", "orbit", "track", "crane", "handheld"] as const satisfies readonly NonNullable<Shot["move"]>[];
+export const MAX_SHOTS = 8;
+
+/** What each renderer is, in the words the editor uses for it. */
+export const RENDERERS: { id: NonNullable<Settings["renderer"]>; name: string; about: string }[] = [
+  { id: "blender", name: "Realistic film", about: "Lifelike people with motion-captured movement in real photographed places. Renders slowly." },
+  { id: "remotion", name: "Drawn animation", about: "Flat 2D scenes or abstract visuals, with a live preview." },
+  { id: "slideshow", name: "Slideshow", about: "Your own pictures behind the lyrics, cut to the beat." },
+];
+export const QUALITIES: { id: Quality; name: string; about: string }[] = [
+  { id: "fast", name: "Draft", about: "For checking shots and timing" },
+  { id: "standard", name: "Standard", about: "The normal choice" },
+  { id: "film", name: "Film", about: "Traced light: best skin and shadows, many times slower" },
+];
+
+/** A vocabulary word as people read it: "push_in" and "pushIn" both become "push in". */
+export const words = (v: string) => v.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();

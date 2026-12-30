@@ -4,12 +4,14 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from app import jobs, pictures
-from app.models import AnalysisData, Lyrics, Project, RenderStatus, Storyboard, StylePlan
+from app.models import AnalysisData, Lyrics, Project, RealismStatus, RenderStatus, Storyboard, StylePlan
 
 VIDEO_DIR = Path(__file__).resolve().parents[2] / "video"
 BLENDER_DIR = Path(__file__).resolve().parents[2] / "blender"
@@ -158,3 +160,75 @@ def latest(project_id: str) -> RenderJob | None:
     return JOBS.get(project_id)
 
 
+
+
+# ------------------------------------------------------------------ the realistic renderer's assets and single frames
+
+PACK_KEY = ("", "realism")  # the download belongs to no project
+STILL_TIMEOUT_S = 900  # the very first film-quality frame waits several minutes for the graphics programs to be compiled
+
+
+def assets_dir() -> Path:
+    return Path(os.environ.get("MUSIC_VIDEO_MAKER_ASSETS") or BLENDER_DIR / "assets")
+
+
+def realism_status() -> RealismStatus:
+    job = jobs.JOBS.get(PACK_KEY)
+    status = RealismStatus(ready=(assets_dir() / "core.json").exists(), blender=find_blender() is not None)
+    if job:
+        status.downloading, status.stage, status.progress, status.error = job.active, job.stage, job.progress, job.error
+    return status
+
+
+def download_realism(job: jobs.ProcessJob) -> str | None:
+    """Runs blender/fetch_assets.py, passing its progress on."""
+    proc = subprocess.Popen([sys.executable, str(BLENDER_DIR / "fetch_assets.py")], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    error = None
+    assert proc.stdout is not None
+    for line in proc.stdout:
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if "error" in event:
+            error = event["error"]
+        else:
+            job.report(event["stage"], float(event["progress"]))
+    if proc.wait() != 0 or error:
+        raise RuntimeError(error or "the download stopped before it finished")
+    return None
+
+
+_still_lock = threading.Lock()
+
+
+def still(out_dir: Path, props: dict, at: float, run: Callable = subprocess.run) -> bytes:
+    """One finished frame of the realistic video as PNG. Takes a few seconds, so only one is made at a time, and none during a render."""
+    if jobs.any_active() or not _still_lock.acquire(blocking=False):
+        raise RenderBusy("another job is in progress")
+    props_path, out = out_dir / ".props-still.json", out_dir / ".still.png"
+    try:
+        out_dir.mkdir(exist_ok=True)
+        out.unlink(missing_ok=True)
+        props_path.write_text(json.dumps(props))
+        done = run([*render_command(props_path, out, None, "blender"), "--still", f"{at:.3f}"], cwd=BLENDER_DIR, capture_output=True, text=True, timeout=STILL_TIMEOUT_S)
+        if not out.exists():
+            errors = [e["message"] for e in _events(done.stdout) if e.get("type") == "error"]
+            raise RuntimeError(errors[0] if errors else "Blender made no picture")
+        return out.read_bytes()
+    finally:
+        props_path.unlink(missing_ok=True)
+        out.unlink(missing_ok=True)
+        _still_lock.release()
+
+
+def _events(text: str) -> list[dict]:
+    out = []
+    for line in text.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict):
+            out.append(event)
+    return out

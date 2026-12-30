@@ -38,6 +38,17 @@ Hat = Literal["cowboy", "beanie", "cap", "top_hat", "beret", "sun_hat", "helmet"
 Accessory = Literal["glasses", "sunglasses", "scarf", "headphones", "backpack"]
 # A colour treatment for a section's whole picture; "none" leaves it as drawn.
 Grade = Literal["none", "warm", "cool", "faded", "noir", "vivid", "dream"]
+# How far on in life a character is; shapes the body, face and skin of the realistic renderer's people.
+Age = Literal["young", "middle", "old"]
+# How a character carries themselves in a scene; picks which recorded performance they move to (realistic renderer).
+Manner = Literal["tender", "joyful", "confident", "weary", "restless"]
+# How a scene is lit on top of the light of the place itself (realistic renderer).
+Lighting = Literal["natural", "golden", "moody", "silhouette", "neon", "stage"]
+ShotSize = Literal["wide", "full", "medium", "close", "extreme_close"]
+ShotAngle = Literal["eye", "low", "high", "profile", "behind", "over_shoulder"]
+ShotMove = Literal["static", "push_in", "pull_out", "orbit", "track", "crane", "handheld"]
+# The realistic renderer's trade of time for looks: film traces the light and takes many times longer.
+Quality = Literal["fast", "standard", "film"]
 HexColor = Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")]
 
 VISUAL_PRESETS = get_args(VisualPreset)
@@ -67,6 +78,8 @@ class Settings(BaseModel):
     # remotion = the flat 2D renderer with a live preview here; blender = realistic 3D, rendered only on export and much slower;
     # slideshow = the project's slide pictures behind the lyrics (drawn by Remotion).
     renderer: Literal["remotion", "blender", "slideshow"] = "remotion"
+    # Only for the blender renderer.
+    quality: Quality = "standard"
     # The song title and artist shown at the start: through the intro until the first lyric appears (up to 8 s), or a 4 s card without lyrics.
     title_card: bool = True
     # Also show it at the end: after the last lyric has cleared (skipped if there is no room), or a 4 s card without lyrics.
@@ -220,6 +233,7 @@ class CharacterDraft(BaseModel):
     description: str = Field(default="", description="Who they are; shown in the editor and given to Claude for continuity")
     # Sets the body the renderers draw. None for characters made before this was a choice; renderers then guess from hair and outfit.
     gender: Gender | None = None
+    age: Age = "young"
     hair: Hair = "short"
     outfit: Outfit = "tee"
     # Worn over the hair; None for no hat (the older hair style "hat" is a plain brimmed hat).
@@ -283,6 +297,7 @@ class SceneCharacter(BaseModel):
     character_id: str
     action: Action = "idle"
     expression: Expression | None = None
+    manner: Manner | None = None
     placement: Placement = "center"
     facing: Literal["left", "right"] = "right"
     holding: Held | None = None
@@ -303,6 +318,18 @@ class Character(CharacterDraft):
         return None if v is None else sanitize_svg(v, "figure").svg
 
 
+class Shot(BaseModel):
+    """One camera setup. The realistic renderer plays a scene's shots in order, cutting on the downbeats."""
+
+    size: ShotSize = "medium"
+    angle: ShotAngle = "eye"
+    move: ShotMove = "push_in"
+    # The character it is about; None frames everyone in the scene.
+    subject: str | None = None
+    # How long to stay on it compared with the scene's other shots.
+    hold: float = Field(default=1.0, ge=0.5, le=3)
+
+
 class SceneDraft(BaseModel):
     section_ref: int
     description: str = Field(default="", description="One-line storyboard note")
@@ -316,6 +343,11 @@ class SceneDraft(BaseModel):
     objects: list[SceneObject] = Field(default_factory=list, max_length=3)
     # Concrete things from the creator's direction that must be clearly visible in the backdrop (a river, a lighthouse).
     include: list[str] = Field(default_factory=list, max_length=6)
+    # For the realistic renderer; the drawn ones ignore these. A place from shared/locations.json (None: the best match for the
+    # setting, time and weather), its lighting, and its shots (empty: chosen from the action).
+    location: str | None = None
+    lighting: Lighting | None = None
+    shots: list[Shot] = Field(default_factory=list, max_length=8)
 
 
 class Scene(SceneDraft):
@@ -358,6 +390,8 @@ class SceneRedo(BaseModel):
 
 class Storyboard(BaseModel):
     illustration: Illustration = "library"
+    # The director's idea for the whole film: story, look and how it develops. Shown in the editor and given back to Claude.
+    treatment: str = Field(default="", max_length=4000)
     cast: list[Character] = Field(default_factory=list, max_length=6)
     objects: list[CustomObject] = Field(default_factory=list, max_length=8)
     scenes: list[Scene] = Field(default_factory=list)
@@ -424,6 +458,17 @@ class ProcessStatus(BaseModel):
     state: Literal["queued", "running", "done", "error"]
     stage: str
     progress: float = Field(ge=0, le=1)
+    error: str | None = None
+
+
+class RealismStatus(BaseModel):
+    """Whether the realistic renderer's people, motion and places are on this computer."""
+
+    ready: bool
+    blender: bool = Field(description="Blender itself was found")
+    downloading: bool = False
+    stage: str = ""
+    progress: float = Field(default=0, ge=0, le=1)
     error: str | None = None
 
 

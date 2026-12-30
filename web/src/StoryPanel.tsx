@@ -1,0 +1,233 @@
+import { useState } from "react";
+import type { Character, CustomObject, Lyrics, Section } from "../../shared/types";
+import { type Board, directionMoved, nextId } from "./board";
+import { placeById, placePicture } from "./locations";
+import { Select } from "./Select";
+import { Tabs } from "./Tabs";
+import { fmtClock, fmtRange } from "./time";
+import { ACCESSORIES, AGES, EXPRESSIONS, GENDERS, HAIRS, HATS, HELD, ILLUSTRATIONS, OBJECT_SIZES, OUTFITS, SYMBOLS, legacyGender, words } from "./vocab";
+
+type Props = {
+  board: Board;
+  sections: Section[];
+  directions: string[];
+  lyrics: Lyrics | null;
+  filmed: boolean;
+  /** Scenes are switched off in the video settings, so nothing here would be seen. */
+  hidden: boolean;
+  onShowScenes: () => void;
+  hasKey: boolean;
+  selected: number;
+  onSelect: (i: number) => void;
+  onShow: (seconds: number) => void;
+};
+
+const COLOR_KEYS = ["body", "hair", "top", "bottom", "accent"] as const;
+const COLOR_NAMES = { body: "Skin", hair: "Hair", top: "Top", bottom: "Bottom", accent: "Accent" };
+const NEW_CHARACTER = (id: string): Character => ({
+  id,
+  name: "New character",
+  gender: "male",
+  hair: "short",
+  outfit: "tee",
+  build: 1,
+  colors: { body: "#e0b090", hair: "#2a1a14", top: "#4a5a6a", bottom: "#222a44", accent: "#8a5a3a" },
+});
+const NEW_OBJECT = (id: string): CustomObject => ({ id, name: "", description: "", size: "medium" });
+const MAX_CAST = 6;
+const MAX_OBJECTS = 8;
+const svgSrc = (svg: string) => `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+
+/** The story: scenes as cards, who is in them, and what happens on single lyric lines. One scene's details are in the inspector. */
+export function StoryPanel(props: Props) {
+  const { board, filmed, hidden, onShowScenes, hasKey } = props;
+  const [tab, setTab] = useState<"scenes" | "cast" | "objects" | "lines">("scenes");
+  const planned = board.scenes.length > 0;
+  const tabs = [
+    ["scenes", "Scenes"],
+    ["cast", `Cast (${board.cast.length})`],
+    ...(filmed ? [] : [["objects", `Objects (${board.objects.length})`] as const]),
+    ["lines", "Line by line"],
+  ] as const;
+  const shown = filmed && tab === "objects" ? "scenes" : tab;
+  return (
+    <>
+      <div className="step-head">
+        <div>
+          <h1>Scenes</h1>
+          <p className="hint">{filmed ? "Claude writes a treatment, casts it and plans the shots. Then change anything you like." : "Claude casts the video and plans a scene for every section. Then change anything you like."}</p>
+        </div>
+        <button
+          className={`btn ${planned ? "btn-secondary" : "btn-primary"}`}
+          disabled={board.working || !hasKey}
+          title={hasKey ? "" : "Add your Claude API key in the video settings first"}
+          onClick={() => {
+            if (planned && !window.confirm("Plan every scene again? This replaces the cast, scenes and shots you have now.")) return;
+            void board.generate();
+          }}
+        >
+          {board.busy === "all" ? "Planning…" : planned ? "Plan again" : "Plan the scenes"}
+        </button>
+      </div>
+      {board.busy === "all" && <p className="hint">Asking Claude. This can take a minute or more at higher effort levels.</p>}
+      {board.error && <p className="error">{board.error}</p>}
+      {hidden && (
+        <p className="card notice">
+          This video shows abstract visuals only, so scenes won't appear. <button className="btn btn-secondary btn-small" onClick={onShowScenes}>Show scenes</button>
+        </p>
+      )}
+      <Tabs label="Story" value={shown} tabs={tabs} onChange={setTab} />
+      {shown === "scenes" && <Scenes {...props} />}
+      {shown === "cast" && <Cast board={board} filmed={filmed} />}
+      {shown === "objects" && <Objects board={board} />}
+      {shown === "lines" && <Lines {...props} />}
+    </>
+  );
+}
+
+function Scenes({ board, sections, directions, filmed, selected, onSelect }: Props) {
+  return (
+    <>
+      {(filmed || board.treatment) && (
+        <label className="form-row">
+          <span className="field-label">Treatment</span>
+          <textarea rows={4} value={board.treatment} placeholder="The idea for the whole film: who we follow, what changes, how it looks. Claude writes this with the scenes, and follows your version when it redoes one." onChange={(e) => board.update((cur) => ({ ...cur, treatment: e.target.value }))} />
+        </label>
+      )}
+      <div className="scene-grid">
+        {sections.map((section, i) => {
+          const s = board.sceneFor(i);
+          const place = filmed ? placeById(s?.location) : undefined;
+          const stale = s && directionMoved(directions[i], s.direction_used);
+          return (
+            <button key={i} className={`scene-card${i === selected ? " on" : ""}`} aria-pressed={i === selected} onClick={() => onSelect(i)}>
+              <div className="shot" style={place ? { backgroundImage: `url(${placePicture(place.id)})` } : undefined}>
+                {!place && <span>{s ? `${s.setting === "void" ? "open space" : s.setting}, ${s.time_of_day ?? "night"}` : "No scene"}</span>}
+                <span className="time stamp">{fmtRange(section.start, section.end)}</span>
+              </div>
+              <strong>{section.label}</strong>
+              <p>{s?.description?.trim() || directions[i]?.trim() || (s ? "" : "Abstract visuals")}</p>
+              <span className="caption">
+                {board.busy === i ? "Planning…" : stale ? "Direction changed" : s ? [(s.characters ?? []).map((c) => board.nameOf(c.character_id)).join(", ") || "nobody", filmed && s.shots?.length ? `${s.shots.length} shots` : ""].filter(Boolean).join(" · ") : ""}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+function Cast({ board, filmed }: { board: Board; filmed: boolean }) {
+  const { cast, working } = board;
+  return (
+    <>
+      {cast.length === 0 && <p className="hint">Nobody yet. Plan the scenes, or add someone yourself.</p>}
+      <div className="cards">
+        {cast.map((c, idx) => {
+          const worn: (typeof ACCESSORIES)[number][] = c.accessories ?? [];
+          const set = (patch: Partial<Character>) => board.setCharacter(idx, patch);
+          return (
+            <article key={idx} className="card">
+              <div className="row tight">
+                <input className="grow title-input" aria-label="Name" value={c.name ?? ""} placeholder="Name" onChange={(e) => set({ name: e.target.value })} />
+                <button className="btn btn-ghost btn-small" onClick={() => board.removeCharacter(c.id)}>Remove</button>
+              </div>
+              {c.description && <p className="hint">{c.description}</p>}
+              <div className="fields">
+                <label>Gender <Select value={c.gender ?? legacyGender(c.hair, c.outfit)} options={GENDERS} onChange={(v) => set({ gender: v })} /></label>
+                {filmed && <label>Age <Select value={c.age ?? "young"} options={AGES} onChange={(v) => set({ age: v })} /></label>}
+                <label>Hair <Select value={c.hair ?? "short"} options={HAIRS} onChange={(v) => set({ hair: v })} /></label>
+                <label>Outfit <Select value={c.outfit ?? "tee"} options={OUTFITS} onChange={(v) => set({ outfit: v })} /></label>
+                <label>Hat <Select value={c.hat ?? "none"} options={["none", ...HATS] as const} label={words} onChange={(v) => set({ hat: v === "none" ? null : v })} /></label>
+                <label>Build <input type="range" min={0.85} max={1.15} step={0.01} value={c.build ?? 1} onChange={(e) => set({ build: Number(e.target.value) })} /></label>
+              </div>
+              <div className="row tight">
+                {COLOR_KEYS.map((k) => (
+                  <label key={k} className="swatch"><input type="color" value={c.colors[k]} onChange={(e) => set({ colors: { ...c.colors, [k]: e.target.value } })} />{COLOR_NAMES[k]}</label>
+                ))}
+              </div>
+              <div className="row tight">
+                {ACCESSORIES.map((a) => {
+                  const on = worn.includes(a);
+                  return (
+                    <label key={a} title={on || worn.length < 2 ? "" : "At most two accessories"}>
+                      <input type="checkbox" checked={on} disabled={!on && worn.length >= 2} onChange={(e) => set({ accessories: (e.target.checked ? [...worn, a] : worn.filter((x) => x !== a)) as Character["accessories"] })} /> {a}
+                    </label>
+                  );
+                })}
+              </div>
+              {!filmed && (
+                <div className="row tight">
+                  <span className="hint">{c.svg ? "Has its own drawing" : "Built-in figure"}</span>
+                  <button className="btn btn-ghost btn-small" disabled={working || !board.board} onClick={() => board.drawArt({ characters: [c.id] })}>{c.svg ? "Redraw" : "Draw"}</button>
+                </div>
+              )}
+            </article>
+          );
+        })}
+      </div>
+      {cast.length < MAX_CAST && <button className="btn btn-secondary btn-small" onClick={() => board.update((cur) => ({ ...cur, cast: [...(cur.cast ?? []), NEW_CHARACTER(nextId("char", cur.cast ?? []))] }))}>Add a character</button>}
+    </>
+  );
+}
+
+/** Things only the drawn renderer has: custom props, and art drawn by Claude. */
+function Objects({ board }: { board: Board }) {
+  const { objects, working } = board;
+  return (
+    <>
+      <div className="card">
+        <div className="row">
+          <label>Drawing style <Select value={board.illustration} options={ILLUSTRATIONS} label={(v) => (v === "library" ? "Built-in figures and scenery" : "Drawn by Claude")} onChange={(v) => board.update((cur) => ({ ...cur, illustration: v }))} /></label>
+          <button className="btn btn-secondary btn-small" disabled={working || !board.board} title={board.board ? "" : "Plan the scenes first"} onClick={() => board.drawArt()}>{board.drawing ? "Drawing…" : "Draw missing art"}</button>
+        </div>
+        {board.drawing && board.art && <p><progress value={board.art.progress} max={1} /> {Math.round(board.art.progress * 100)}%, {board.art.stage}</p>}
+      </div>
+      <p className="hint">Your own props. Claude places them in scenes and draws them.</p>
+      <div className="cards">
+        {objects.map((o, idx) => (
+          <article key={idx} className="card row" style={{ alignItems: "flex-start" }}>
+            <div className="thumb">{o.svg ? <img src={svgSrc(o.svg)} alt={o.name || o.id} width={44} height={44} /> : <span className="hint">none</span>}</div>
+            <div className="grow stack">
+              <input value={o.name ?? ""} aria-label="Object name" placeholder="Name, e.g. old guitar" onChange={(e) => board.setObject(idx, { name: e.target.value })} />
+              <textarea rows={2} aria-label="Object description" value={o.description ?? ""} placeholder="What it looks like" onChange={(e) => board.setObject(idx, { description: e.target.value })} />
+              <div className="row tight">
+                <label>Size <Select value={o.size ?? "medium"} options={OBJECT_SIZES} onChange={(v) => board.setObject(idx, { size: v })} /></label>
+                <button className="btn btn-ghost btn-small" disabled={working} onClick={() => board.drawArt({ objects: [o.id] })}>{o.svg ? "Redraw" : "Draw"}</button>
+                <button className="btn btn-ghost btn-small" onClick={() => board.removeObject(o.id)}>Remove</button>
+              </div>
+            </div>
+          </article>
+        ))}
+      </div>
+      {objects.length < MAX_OBJECTS && <button className="btn btn-secondary btn-small" onClick={() => board.update((cur) => ({ ...cur, objects: [...(cur.objects ?? []), NEW_OBJECT(nextId("object", cur.objects ?? []))] }))}>Add an object</button>}
+    </>
+  );
+}
+
+function Lines({ board, lyrics, onShow }: Props) {
+  if (!lyrics?.lines.length || !board.cast.length) return <p className="hint">This needs timed lyrics and at least one character.</p>;
+  return (
+    <>
+      <p className="hint">What the lead does on single lines. An expression or item stays until the next one, for at most 8 seconds; a symbol shows beside them for a moment.</p>
+      <table className="plan-table">
+        <thead><tr><th>Line</th><th>Expression</th><th>Holds</th><th>Symbol</th></tr></thead>
+        <tbody>
+          {lyrics.lines.map((line, k) => {
+            const at = Math.round(line.start * 100) / 100;
+            const cue = board.cueAt(at);
+            return (
+              <tr key={k}>
+                <td><button className="linkish" onClick={() => onShow(line.start + 0.3)}><span className="time">{fmtClock(line.start)}</span> {line.text}</button></td>
+                <td><Select aria-label={`Expression for line ${k + 1}`} value={board.moodAt(at)} options={["", ...EXPRESSIONS] as const} label={(v) => v || "as in scene"} onChange={(v) => board.setMood(at, v)} /></td>
+                <td><Select aria-label={`Item for line ${k + 1}`} value={cue?.holding ?? ""} options={["", ...HELD] as const} label={(v) => v || "nothing new"} onChange={(v) => board.setCue(at, { holding: v || null })} /></td>
+                <td><Select aria-label={`Symbol for line ${k + 1}`} value={cue?.symbol ?? ""} options={["", ...SYMBOLS] as const} label={(v) => v || "none"} onChange={(v) => board.setCue(at, { symbol: v || null })} /></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </>
+  );
+}
