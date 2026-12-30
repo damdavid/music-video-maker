@@ -359,6 +359,7 @@ input[type="color"].big { width: 52px; height: 40px; }
 
 .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(460px, 100vw); display: flex; flex-direction: column; background: var(--bg-1); border-left: 1px solid var(--line-bright); box-shadow: var(--shadow-3); outline: none; }
 .modal.wide { width: min(980px, 94vw); max-height: 86vh; padding: 0; outline: none; }
+.modal.wide.small { width: min(480px, 94vw); }
 .overlay-head { display: flex; justify-content: space-between; align-items: center; padding: var(--sp-4) var(--sp-5); border-bottom: 1px solid var(--line); }
 .overlay-body { overflow: auto; padding: var(--sp-4) var(--sp-5) var(--sp-5); }
 .overlay-body > h3:first-child { margin-top: 0; }

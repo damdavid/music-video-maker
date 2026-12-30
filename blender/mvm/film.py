@@ -167,7 +167,7 @@ class Film:
             hat = ch.get("hat") if worn.get("hat") is None else (None if worn["hat"] == "none" else worn["hat"])
             accessories = ch.get("accessories") or [] if worn.get("accessories") is None else worn["accessories"]
             h = HEIGHT[gender] * (ch.get("build") or 1.0)
-            who = Human(f"p{j}", ch.get("colors") or DEFAULT_COLORS, hair, outfit, gender, h, hat=hat, accessories=accessories, age=ch.get("age") or "young", seed=zlib.crc32(c["character_id"].encode()))
+            who = Human(f"p{j}", ch.get("colors") or DEFAULT_COLORS, hair, outfit, gender, h, hat=hat, accessories=accessories, age=ch.get("age") or "young", seed=zlib.crc32(c["character_id"].encode()), face=ch.get("face"))
             action = c.get("action", "idle")
             sign = 1.0 if (c.get("facing") or "right") == "right" else -1.0
             target = c.get("looks_at")

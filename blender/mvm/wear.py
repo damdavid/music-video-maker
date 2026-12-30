@@ -169,25 +169,42 @@ def add_accessories(fig, accessories: list[str], colors: dict) -> None:
     n = f"{fig.name}-acc"
     ink = _mat(fig, "frame", "#16161c", 0.35, 0.6)
     eye_x, eye_z, front = 0.0185 * (0.95 if fig.gender == "female" else 1.0) * H, 0.098 * H, -0.0555 * H
+    # A lifelike head is measured (see Human._handles), since faces differ in width; the simple figure's is always the same.
+    fit = getattr(fig, "head_fit", None)
+    if fit:
+        eye_x = fit[0] * H
+    ear_x = fit[2] * H if fit else 0.05 * H
+
+    def frame(half: float, thick: float) -> None:
+        """What holds a pair of lenses: the bridge, and an arm to each ear that clears the temple."""
+        for sx in (-1, 1):
+            hinge = (sx * (eye_x + half), front, eye_z)
+            if fit:
+                side = max(fit[1] * H + 0.0018 * H, eye_x + half)
+                corner = (sx * side, front + 0.006 * H, eye_z)
+                between(f"{n}-corner", head, hinge, corner, thick, ink)
+                hinge = corner
+            between(f"{n}-arm", head, hinge, (sx * (max(side, ear_x - 0.004 * H) if fit else 0.0465 * H), 0.0, 0.092 * H), thick, ink)
+        between(f"{n}-bridge", head, (-eye_x + half, front, eye_z), (eye_x - half, front, eye_z), thick, ink)
+
     for a in accessories:
         if a == "glasses":
             for sx in (-1, 1):
                 torus(f"{n}-lens", head, (sx * eye_x, front, eye_z), 0.0105 * H, 0.0013 * H, ink, (math.radians(90), 0, 0))
-                between(f"{n}-arm", head, (sx * (eye_x + 0.0105 * H), front, eye_z), (sx * 0.0465 * H, 0.0, 0.092 * H), 0.0011 * H, ink)
-            between(f"{n}-bridge", head, (-eye_x + 0.0105 * H, front, eye_z), (eye_x - 0.0105 * H, front, eye_z), 0.0011 * H, ink)
+            frame(0.0105 * H, 0.0011 * H)
         elif a == "sunglasses":
             glass = materials.principled(f"{fig.name}-shade", "#101018", 0.12, 0.2)
             for sx in (-1, 1):
                 part(f"{n}-lens", head, "sphere", (sx * eye_x, front, eye_z), (0.0125 * H, 0.0022 * H, 0.0095 * H), glass)
-                between(f"{n}-arm", head, (sx * (eye_x + 0.0125 * H), front, eye_z), (sx * 0.0465 * H, 0.0, 0.092 * H), 0.0012 * H, ink)
-            between(f"{n}-bridge", head, (-eye_x + 0.0125 * H, front, eye_z), (eye_x - 0.0125 * H, front, eye_z), 0.0012 * H, ink)
+            frame(0.0125 * H, 0.0012 * H)
         elif a == "headphones":
             cup = _mat(fig, "cups", colors["accent"], 0.4)
-            pts = [Vector((math.cos(k * math.pi / 10) * 0.058 * H * (-1), 0.0, 0.07 * H + math.sin(k * math.pi / 10) * 0.075 * H)) for k in range(11)]
+            wide = ear_x + 0.001 * H if fit else 0.058 * H
+            pts = [Vector((math.cos(k * math.pi / 10) * -wide, 0.0, 0.07 * H + math.sin(k * math.pi / 10) * 0.075 * H)) for k in range(11)]
             for p0, p1 in zip(pts, pts[1:]):
                 between(f"{n}-band", head, p0, p1, 0.0045 * H, ink)
             for sx in (-1, 1):
-                part(f"{n}-cup", head, "cyl", (sx * 0.06 * H, 0.004 * H, 0.078 * H), (0.021 * H, 0.021 * H, 0.016 * H), cup, (0, math.radians(90), 0))
+                part(f"{n}-cup", head, "cyl", (sx * (wide + 0.002 * H), 0.004 * H, 0.078 * H), (0.021 * H, 0.021 * H, 0.016 * H), cup, (0, math.radians(90), 0))
         elif a == "scarf":
             cloth = _mat(fig, "scarf", colors["accent"], 0.9)
             torus(f"{n}-wrap", fig.spine, (0, 0.004 * H, (TORSO_LEN + 0.002) * H), 0.043 * H, 0.015 * H, cloth)

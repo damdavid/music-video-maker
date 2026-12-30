@@ -1,7 +1,8 @@
 import { type Dispatch, type ReactNode, type SetStateAction, useEffect, useRef, useState } from "react";
 import type { Character, CustomObject, ProcessStatus, Scene, SceneCharacter, SceneObject, Shot, Storyboard } from "../../shared/types";
-import { errorMessage, generateStoryboard, getStoryboard, illustrationStatus, regenerateScene, startIllustration } from "./api";
+import { characterFromPhoto, errorMessage, generateStoryboard, getStoryboard, illustrationStatus, regenerateScene, startIllustration } from "./api";
 import { pollJob, useAlive } from "./jobs";
+import { smallPhoto } from "./photo";
 import type { PROP_KINDS } from "./vocab";
 
 export type PropKind = (typeof PROP_KINDS)[number];
@@ -18,6 +19,7 @@ const asEBoard = (b: Storyboard | null) => (b ?? { illustration: "library", cast
 export const savable = (b: Storyboard, sections: number) => asBoard({ ...asEBoard(b), scenes: (asEBoard(b).scenes ?? []).filter((s) => s.section_ref < sections) });
 
 const POLL_MS = 1500;
+export const MAX_CAST = 6;
 const near = (a: number, b: number) => Math.abs(a - b) < 0.02;
 
 // Drawing only fills in art, so take just that from the server and keep any edits made while it ran.
@@ -41,7 +43,7 @@ export type BoardOptions = {
 
 /** Everything the editor can do to the storyboard. Mount it once per project. */
 export function useBoard({ projectId, board, onChange, flush, onDrawing }: BoardOptions) {
-  const [busy, setBusy] = useState<"all" | number | null>(null);
+  const [busy, setBusy] = useState<"all" | "photo" | number | null>(null);
   const [art, setArt] = useState<ProcessStatus | null>(null);
   const [drawing, setDrawing] = useState(false);
   const [error, setError] = useState("");
@@ -51,7 +53,7 @@ export function useBoard({ projectId, board, onChange, flush, onDrawing }: Board
   const update = (f: (cur: EBoard) => EBoard) => {
     if (alive.current) onChange((prev) => asBoard(f(asEBoard(prev))));
   };
-  const run = async (which: "all" | number, work: (id: string) => Promise<void>) => {
+  const run = async (which: "all" | "photo" | number, work: (id: string) => Promise<void>) => {
     if (!projectId) return;
     setBusy(which);
     setError("");
@@ -179,6 +181,15 @@ export function useBoard({ projectId, board, onChange, flush, onDrawing }: Board
       run("all", async (id) => {
         const made = await generateStoryboard(id);
         if (alive.current) onChange(made);
+      }),
+    // Adds someone who resembles the person in a photo, to be adjusted like anyone else.
+    addFromPhoto: (file: File) =>
+      run("photo", async () => {
+        const made = await characterFromPhoto(await smallPhoto(file));
+        update((cur) => {
+          const cast = cur.cast ?? [];
+          return cast.length < MAX_CAST ? { ...cur, cast: [...cast, { ...made, id: nextId("char", cast) }] } : cur;
+        });
       }),
     // Redoes one scene from its direction. Objects Claude defines for it join the board (their art is drawn with Draw art).
     redoScene: (i: number) =>

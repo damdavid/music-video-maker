@@ -18,9 +18,9 @@ from starlette.background import BackgroundTask
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from app import illustrate, jobs, lrc, pictures, pipeline, projects_store, render
+from app import illustrate, jobs, lrc, pictures, pipeline, portrait, projects_store, render
 from app import lyrics_repair, sections as section_edits
-from app.models import AnalysisData, Lyrics, Meta, Pictures, ProcessStatus, Project, ProjectSummary, RealismStatus, RenderStatus, Scene, SceneRedo, SectionEdit, SectionsApplied, Settings, Storyboard, StylePlan, StyleSection
+from app.models import AnalysisData, Character, Lyrics, Meta, Pictures, ProcessStatus, Project, ProjectSummary, RealismStatus, RenderStatus, Scene, SceneRedo, SectionEdit, SectionsApplied, Settings, Storyboard, StylePlan, StyleSection
 from app.projects_store import write_atomic
 from app.storyboard import generate_storyboard, regenerate_scene
 from app.style_plan import StyleError, generate_plan, regenerate_section
@@ -38,7 +38,7 @@ def claude_client(x_anthropic_key: str = Header("")) -> anthropic.Anthropic:
     """Each user brings their own API key; an explicit key also stops the SDK from falling back to the machine's credentials."""
     key = x_anthropic_key.strip()
     if not key:
-        raise HTTPException(401, "add your Anthropic API key (Claude API key, top right) to use Claude")
+        raise HTTPException(401, "add your Anthropic API key (Add Claude API key, at the top of the window) to use Claude")
     return anthropic.Anthropic(api_key=key)
 
 
@@ -47,7 +47,7 @@ def claude_errors(what: str) -> Iterator[None]:
     try:
         yield
     except anthropic.AuthenticationError as e:
-        raise HTTPException(401, "Anthropic rejected your API key; check it under Claude API key, top right") from e
+        raise HTTPException(401, "Anthropic rejected your API key; check it in Video settings, under Claude") from e
     except (StyleError, anthropic.AnthropicError) as e:
         raise HTTPException(502, f"{what} failed: {e}") from e
 
@@ -591,10 +591,27 @@ def create_storyboard(project_id: str, client: anthropic.Anthropic = Depends(cla
             client,
             illustration=existing.illustration if existing else "library",
             objects=existing.objects if existing else [],
+            kept=[c for c in existing.cast if c.keep] if existing else [],
         )
     with illustrate.board_lock:
         _write(project_id, "storyboard.json", board)
     return board
+
+
+@app.post("/characters/from-photo")
+def character_from_photo(photo: UploadFile, client: anthropic.Anthropic = Depends(claude_client)) -> Character:
+    """A cast member who resembles the person in a photo. The photo goes to Claude and is not kept; the editor adds the character."""
+    data = photo.file.read(portrait.MAX_BYTES + 1)
+    if len(data) > portrait.MAX_BYTES:
+        raise HTTPException(413, f"the photo is over {portrait.MAX_BYTES // 2**20} MB")
+    ext = pictures.sniff(data)
+    if ext is None:
+        raise HTTPException(415, "the photo is not a PNG, JPEG, WebP or GIF image")
+    with claude_errors("reading the photo"):
+        try:
+            return portrait.character_from_photo(data, pictures.MEDIA_TYPES[ext], client)
+        except portrait.NoPerson as e:
+            raise HTTPException(422, str(e)) from e
 
 
 @app.post("/projects/{project_id}/storyboard/scenes/{index}/regenerate")

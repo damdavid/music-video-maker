@@ -26,6 +26,7 @@ import {
   setLyricsText,
   startProcess,
 } from "./api";
+import { ApiKeyField } from "./ApiKeyField";
 import { useApiKey } from "./apiKey";
 import { savable, WithBoard } from "./board";
 import { DebugView } from "./DebugView";
@@ -45,6 +46,7 @@ import { SettingsDrawer } from "./SettingsDrawer";
 import { StoryPanel } from "./StoryPanel";
 import { Tabs } from "./Tabs";
 import { Timeline } from "./Timeline";
+import { correctTyped, setLineText, updateLine } from "./lyricsOps";
 import { useAutosave } from "./useAutosave";
 
 const FPS = 30;
@@ -84,7 +86,7 @@ export function App() {
   const [step, setStep] = useState<Step>("song");
   const [lyricsTab, setLyricsTab] = useState<"timing" | "text">("timing");
   const [selected, setSelected] = useState(0);
-  const [panel, setPanel] = useState<"projects" | "settings" | "saveAs" | null>(null);
+  const [panel, setPanel] = useState<"projects" | "settings" | "key" | "saveAs" | null>(null);
 
   const [progress, setProgress] = useState<ProcessStatus | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
@@ -123,6 +125,12 @@ export function App() {
     await timing.flush();
     await look.flush();
     if (!drawing) await story.flush();
+  };
+
+  const correctLine = (i: number, text: string) => {
+    if (!lyricsData) return;
+    setLyrics(correctTyped(lyrics, lyricsData, i, text));
+    setLyricsData(updateLine(lyricsData, i, setLineText(lyricsData.lines[i], text)));
   };
 
   function clearProjectState() {
@@ -397,7 +405,7 @@ export function App() {
         <span className="save-state" role="status">
           {projectId && (saveError ? <span className="error" title={saveError}>Couldn't save: {saveError}</span> : saving ? "Saving…" : saved ? "All changes saved" : "")}
         </span>
-        {!hasKey && <button className="btn btn-ghost btn-small" onClick={() => setPanel("settings")}>Add Claude API key</button>}
+        {!hasKey && <button className="btn btn-ghost btn-small" onClick={() => setPanel("key")}>Add Claude API key</button>}
         <button className="btn btn-secondary btn-small" onClick={() => setPanel("settings")}>Video settings</button>
       </header>
 
@@ -464,14 +472,14 @@ export function App() {
                 </div>
                 <Tabs label="Lyrics" value={lyricsData && analysis ? lyricsTab : "text"} onChange={setLyricsTab} tabs={lyricsData && analysis ? [["timing", "Timing"], ["text", "Words and sections"]] : [["text", "Words and sections"]]} />
                 {lyricsData && analysis && lyricsTab === "timing" ? (
-                  <LrcEditor projectId={projectId} audioSrc={audioSrc} analysis={analysis} lyrics={lyricsData} onChange={setLyricsData} onShow={showAt} />
+                  <LrcEditor projectId={projectId} audioSrc={audioSrc} analysis={analysis} lyrics={lyricsData} onChange={setLyricsData} onText={correctLine} onShow={showAt} />
                 ) : (
                   <section className="panel">
                     <label className="form-row">
                       <span className="field-label">Lyrics</span>
                       <textarea rows={18} value={lyrics} onChange={(e) => setLyrics(e.target.value)} />
                     </label>
-                    <p className="hint">A tag on its own line, like [Chorus] or [scene 2], starts a new section at the next line. Tags never show in the video. Changes here take effect when you time the lyrics again; scenes and looks move with their sections.</p>
+                    <p className="hint">A tag on its own line, like [Chorus] or [scene 2], starts a new section at the next line. Tags never show in the video. Changes here take effect when you time the lyrics again; to fix a misspelling without that, select the line under Timing. Scenes and looks move with their sections.</p>
                     <button className="btn btn-secondary btn-small" disabled={busy} onClick={analyze}>{analysis ? "Time the lyrics again" : "Analyze and time the lyrics"}</button>
                   </section>
                 )}
@@ -488,6 +496,7 @@ export function App() {
                 hidden={(settings.renderer ?? "remotion") === "remotion" && (settings.visual_mode ?? "abstract") === "abstract"}
                 onShowScenes={() => setSettings({ ...settings, visual_mode: "scenes" })}
                 hasKey={hasKey}
+                onAddKey={() => setPanel("key")}
                 selected={selected}
                 onSelect={selectSection}
                 onShow={showAt}
@@ -510,6 +519,12 @@ export function App() {
       )}
 
       {panel === "settings" && <SettingsDrawer settings={settings} onSettings={setSettings} onClose={() => setPanel(null)} />}
+      {panel === "key" && (
+        <Overlay kind="small" title="Claude API key" onClose={() => setPanel(null)}>
+          <ApiKeyField autoFocus onSaved={() => setPanel(null)} />
+          <p className="hint">Paste a key from the Claude Console; it starts with sk-ant-. It stays in this browser and is sent only with requests to Claude. To change or remove it later, open Video settings and scroll to Claude.</p>
+        </Overlay>
+      )}
       {panel === "projects" && <Overlay title="Projects" onClose={() => setPanel(null)}>{projectList}</Overlay>}
       {panel === "saveAs" && projectId && (
         <FolderBrowser

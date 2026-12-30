@@ -225,6 +225,18 @@ class CharacterColors(BaseModel):
     accent: HexColor
 
 
+class FaceShape(BaseModel):
+    """A face against the average for the character's gender and age (0), each from least (-1) to most (1). Only the realistic
+    renderer has faces detailed enough to show it; blender/mvm/faces.py maps each to the shapes it moves."""
+
+    width: float = Field(default=0, ge=-1, le=1, description="Narrow to wide or full")
+    jaw: float = Field(default=0, ge=-1, le=1, description="Narrow, pointed chin to broad, square jaw")
+    nose_width: float = Field(default=0, ge=-1, le=1)
+    nose_length: float = Field(default=0, ge=-1, le=1)
+    eyes: float = Field(default=0, ge=-1, le=1, description="Small to large")
+    lips: float = Field(default=0, ge=-1, le=1, description="Thin to full")
+
+
 class CharacterDraft(BaseModel):
     """The planned part of a character (Claude's storyboard call fills it via storyboard.LooseCharacter); art is drawn separately."""
 
@@ -241,6 +253,10 @@ class CharacterDraft(BaseModel):
     accessories: list[Accessory] = Field(default_factory=list, max_length=2)
     build: float = Field(default=1.0, ge=0.85, le=1.15, description="Height scale")
     colors: CharacterColors
+    # None leaves the face to the renderer, which varies it a little from person to person.
+    face: FaceShape | None = None
+    # Planning the scenes again writes a new cast, except for the characters the creator keeps.
+    keep: bool = False
 
 
 class CustomObjectDraft(BaseModel):

@@ -11,7 +11,7 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
-from . import assets, materials, mhdata, wear
+from . import assets, faces, materials, mhdata, wear
 
 from .perform import Performance, Skeleton, hand_rest, local
 
@@ -70,8 +70,9 @@ def _garment(kind: str, name: str) -> mhdata.Garment:
     return mhdata.read_garment(assets.PEOPLE / kind / name / f"{name}.mhclo")
 
 
-def shape_body(gender: str, age: str, dark: float, seed: int) -> np.ndarray:
-    """The base mesh made into one particular person. `dark` (0..1) blends the face between the data's regional averages."""
+def shape_body(gender: str, age: str, dark: float, seed: int, face: dict | None = None) -> np.ndarray:
+    """The base mesh made into one particular person. `dark` (0..1) blends the face between the data's regional averages.
+    `face` is a chosen face shape (see faces.py); what it sets is not varied at random."""
     base = mhdata.load_base(assets.MPFB)
     rng = random.Random(seed)
     v = base.obj.verts.copy()
@@ -87,7 +88,11 @@ def shape_body(gender: str, age: str, dark: float, seed: int) -> np.ndarray:
         v += _target(f"macrodetails/universal-{gender}-{a}-averagemuscle-{'max' if heavy > 0 else 'min'}weight") * w * abs(heavy) * 0.6
     for s in assets.FACE_SHAPES:  # nobody has an average face
         x = max(-0.7, min(0.7, rng.gauss(0, 0.3)))
+        if face and s in faces.PAIRS:
+            continue
         v += _target(f"{s}-{'incr' if x > 0 else 'decr'}") * abs(x)
+    for name, amount in faces.amounts(face or {}).items():
+        v += _target(name) * amount
     return v
 
 
@@ -113,7 +118,7 @@ def relax_hands(v: np.ndarray, base) -> np.ndarray:
 class Human:
     """The same handles as figure.Figure for what is worn and carried, with motion coming from a Performance."""
 
-    def __init__(self, name: str, colors: dict, hair: str, outfit: str, gender: str, height: float, hat: str | None = None, accessories=(), age: str = "young", seed: int | None = None, detail: int = 1):
+    def __init__(self, name: str, colors: dict, hair: str, outfit: str, gender: str, height: float, hat: str | None = None, accessories=(), age: str = "young", seed: int | None = None, detail: int = 1, face: dict | None = None):
         self.name, self.h, self.gender, self.outfit = name, height, gender, outfit
         self.hat = hat
         self.real = True  # wearables pick cloth and closer-fitting parts for a lifelike figure
@@ -124,7 +129,7 @@ class Human:
         rng = random.Random(seed)
         tone = _lum(colors["body"])
         dark = max(0.0, min(1.0, (0.36 - tone) / 0.22))
-        v = relax_hands(shape_body(gender, age, dark, seed), base)
+        v = relax_hands(shape_body(gender, age, dark, seed, face), base)
         floor, top = v[:BODY_VERTS, 2].min(), v[:BODY_VERTS, 2].max()
         self.scale = height / (top - floor)
         garment, shoes, plain = OUTFITS[gender][outfit]
@@ -415,6 +420,10 @@ class Human:
         tall = (top - eye_z - 0.032 * H) / (0.039 * H)
         self.head = self._pin("headpin", "Head", (0.0, mid - 0.002 * H, top + 0.004 * H - 0.145 * H * tall), (1.04, (upper[:, 1].max() - upper[:, 1].min()) / 2 / (0.0625 * H), tall))
         self.face = self._pin("facepin", "Head", (0.0, eye_y - 0.009 * H + 0.0555 * H, eye_z - 0.098 * H), (1.0, 1.0, 1.0))
+        # How wide this head is where glasses and headphones sit: at the pupils, the temples and the ears.
+        level = skull[np.abs(skull[:, 2] - eye_z) < 0.012 * H]
+        temple = level[(level[:, 1] > eye_y) & (level[:, 1] < eye_y + 0.02 * H)]
+        self.head_fit = (np.abs(eyes[:, 0]).mean() / H, np.abs(temple[:, 0]).max() / H, np.abs(level[:, 0]).max() / H)
         chest = sk.head[sk.index("LeftArm")]
         self.spine = self._pin("spinepin", "Spine1", (0.0, chest[1] - 0.01 * H, chest[2] - 0.27 * H))
         self.spine_rest = (0.0, chest[1] - 0.01 * H, chest[2] - 0.27 * H)

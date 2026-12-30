@@ -4,6 +4,7 @@ import RegionsPlugin from "wavesurfer.js/dist/plugins/regions.esm.js";
 import type { AnalysisData, Lyrics } from "../../shared/types";
 import { errorMessage, importLrc, lrcUrl } from "./api";
 import { useAlive } from "./jobs";
+import { LineText } from "./LineText";
 import { nudge, setLineTimes, setWordStart, tapLine, updateLine } from "./lyricsOps";
 import { fmtClock, fmtTime } from "./time";
 
@@ -13,6 +14,8 @@ type Props = {
   analysis: AnalysisData;
   lyrics: Lyrics;
   onChange: (l: Lyrics) => void;
+  /** Corrects the words of one line, here and in the typed lyrics. */
+  onText: (line: number, text: string) => void;
   /** Moves the video preview to a moment, so the edit just made is what it is showing. */
   onShow?: (seconds: number) => void;
 };
@@ -21,7 +24,7 @@ const NUDGE = 0.01;
 // The preview is shown this long into the edited word or line, so it has appeared and settled.
 const SHOW_AFTER = 0.3;
 
-export function LrcEditor({ projectId, audioSrc, analysis, lyrics, onChange, onShow }: Props) {
+export function LrcEditor({ projectId, audioSrc, analysis, lyrics, onChange, onText, onShow }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
   const ws = useRef<WaveSurfer | null>(null);
@@ -175,9 +178,16 @@ export function LrcEditor({ projectId, audioSrc, analysis, lyrics, onChange, onS
           </li>
         ))}
       </ol>
+      {line && (
+        <LineText key={`${selected}:${line.text}`} text={line.text} onSave={(text) => {
+            onText(selected, text);
+            onShow?.(line.start + SHOW_AFTER);
+          }}
+        />
+      )}
       {line?.words && line.words.length > 0 && (
         <div>
-          <strong>Words (selected line)</strong>
+          <strong>When each word starts (seconds)</strong>
           <div className="row tight">
             {line.words.map((w, wi) => (
               <label key={wi} className="word" data-low={w.low_confidence ? "true" : undefined}>

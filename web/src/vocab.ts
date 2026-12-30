@@ -1,4 +1,4 @@
-import type { Action, Age, BackgroundPreset, Character, SceneCharacter, Storyboard, StyleSection, CameraMotion, CustomObject, Expression, Hair, Look, LyricAnimation, Outfit, Placement, Quality, Setting, Settings, Shot, StyleEffort, TimeOfDay, TransitionIn, TypographyStyle, VisualMode, Weather } from "../../shared/types";
+import type { Action, Age, BackgroundPreset, Character, SceneCharacter, Storyboard, StyleSection, CameraMotion, CustomObject, Expression, FaceShape, Hair, Look, LyricAnimation, Outfit, Placement, Quality, Setting, Settings, Shot, StyleEffort, TimeOfDay, TransitionIn, TypographyStyle, VisualMode, Weather } from "../../shared/types";
 
 // Must match the Literals in backend/app/models.py; `satisfies` flags values the types don't allow.
 export const VISUAL_PRESETS = ["gradientFlow", "particleField", "spectrumRings", "geometricGrid", "tunnel", "waveformRibbon", "ripples", "halftoneBloom", "orbits"] as const satisfies readonly BackgroundPreset[];
@@ -38,6 +38,15 @@ export const OBJECT_SIZES = ["small", "medium", "large"] as const satisfies read
 
 // For the realistic renderer.
 export const AGES = ["young", "middle", "old"] as const satisfies readonly Age[];
+/** Face settings, with what the two ends of each mean; must match `FaceShape` in backend/app/models.py. */
+export const FACE = [
+  ["width", "Face", "narrow", "full"],
+  ["jaw", "Jaw", "pointed", "square"],
+  ["nose_width", "Nose width", "narrow", "wide"],
+  ["nose_length", "Nose length", "short", "long"],
+  ["eyes", "Eyes", "small", "large"],
+  ["lips", "Lips", "thin", "full"],
+] as const satisfies readonly (readonly [keyof FaceShape, string, string, string])[];
 export const MANNERS = ["tender", "joyful", "confident", "weary", "restless"] as const satisfies readonly NonNullable<SceneCharacter["manner"]>[];
 export const LIGHTINGS = ["natural", "golden", "moody", "silhouette", "neon", "stage"] as const;
 export const SHOT_SIZES = ["wide", "full", "medium", "close", "extreme_close"] as const satisfies readonly NonNullable<Shot["size"]>[];

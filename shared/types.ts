@@ -170,6 +170,25 @@ export type Hair1 = string;
 export type Top = string;
 export type Bottom = string;
 export type Accent = string;
+/**
+ * Narrow to wide or full
+ */
+export type Width1 = number;
+/**
+ * Narrow, pointed chin to broad, square jaw
+ */
+export type Jaw = number;
+export type NoseWidth = number;
+export type NoseLength = number;
+/**
+ * Small to large
+ */
+export type Eyes = number;
+/**
+ * Thin to full
+ */
+export type Lips = number;
+export type Keep = boolean;
 export type Svg = string | null;
 /**
  * Another character's id in the scene
@@ -592,6 +611,8 @@ export interface Character {
   accessories?: Accessories;
   build?: Build;
   colors: CharacterColors;
+  face?: FaceShape | null;
+  keep?: Keep;
   svg?: Svg;
 }
 /**
@@ -604,6 +625,21 @@ export interface CharacterColors {
   top: Top;
   bottom: Bottom;
   accent: Accent;
+}
+/**
+ * A face against the average for the character's gender and age (0), each from least (-1) to most (1). Only the realistic
+ * renderer has faces detailed enough to show it; blender/mvm/faces.py maps each to the shapes it moves.
+ *
+ * This interface was referenced by `Schema`'s JSON-Schema
+ * via the `definition` "FaceShape".
+ */
+export interface FaceShape {
+  width?: Width1;
+  jaw?: Jaw;
+  nose_width?: NoseWidth;
+  nose_length?: NoseLength;
+  eyes?: Eyes;
+  lips?: Lips;
 }
 /**
  * Two characters touching: the renderer stands the pair together and poses both so their hands meet.

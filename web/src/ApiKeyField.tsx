@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { setApiKey, useApiKey } from "./apiKey";
 
-export function ApiKeyField() {
+export function ApiKeyField({ autoFocus = false, onSaved }: { autoFocus?: boolean; onSaved?: () => void }) {
   const key = useApiKey();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -10,6 +10,7 @@ export function ApiKeyField() {
     setApiKey(draft.trim());
     setDraft("");
     setEditing(false);
+    onSaved?.();
   }
 
   if (key && !editing) {
@@ -33,6 +34,7 @@ export function ApiKeyField() {
       <input
         id="api-key-input"
         type="password"
+        autoFocus={autoFocus}
         autoComplete="off"
         spellCheck={false}
         placeholder="sk-ant-…"

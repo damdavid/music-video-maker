@@ -110,6 +110,7 @@ def finish(silent: str, out: str, audio: str | None, seconds: float) -> None:
 def render_film(props: dict, out: str, seconds: float | None, still: float | None) -> tuple[int, int, int]:
     from mvm.film import Film
 
+    assets.fetch_faces((props.get("storyboard") or {}).get("cast") or [])
     film = Film(props, seconds)
     quality = (props.get("settings") or {}).get("quality") or "standard"
     known = {filmplan.pick_location(film.scene_for(i), film.seed + 101 * i)["id"] for i, _, _ in film.parts}

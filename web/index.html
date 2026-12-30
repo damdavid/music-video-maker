@@ -11,7 +11,30 @@
   <body>
     <div class="mtf-vignette"></div>
     <div class="mtf-scanlines"></div>
-    <div id="root"></div>
+    <div id="root"><p style="font: 16px sans-serif; padding: 24px; color: #888">Loading Music Video Maker…</p></div>
+    <noscript><p style="font: 16px sans-serif; padding: 24px; color: #888">JavaScript is switched off in this browser, and the app needs it.</p></noscript>
+    <script>
+      // If the app can't start, or crashes and leaves nothing on screen, say why on the page itself.
+      (function () {
+        var root = document.getElementById("root");
+        var loading = root.firstElementChild;
+        function show(what) {
+          setTimeout(function () {
+            if (root.childElementCount && root.firstElementChild !== loading) return; // the app is still up
+            var box = document.getElementById("startup-error") || document.body.appendChild(document.createElement("pre"));
+            box.id = "startup-error";
+            box.style.cssText = "position:relative;z-index:200;margin:24px;padding:16px;white-space:pre-wrap;font:14px monospace;background:#fff;color:#b00020";
+            box.textContent += (box.textContent ? "\n\n" : "The app stopped with this error:\n\n") + what;
+          }, 50);
+        }
+        window.addEventListener("error", function (e) {
+          var file = e.target && (e.target.src || e.target.href);
+          if (file && e.target.tagName !== "SCRIPT") return; // a missing picture or font doesn't stop the app
+          show(file ? "Couldn't load " + file : (e.error && e.error.stack) || e.message);
+        }, true);
+        window.addEventListener("unhandledrejection", function (e) { show((e.reason && e.reason.stack) || String(e.reason)); });
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

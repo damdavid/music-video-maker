@@ -1060,6 +1060,22 @@
         "colors": {
           "$ref": "#/$defs/CharacterColors"
         },
+        "face": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FaceShape"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "keep": {
+          "default": false,
+          "title": "Keep",
+          "type": "boolean"
+        },
         "svg": {
           "anyOf": [
             {
@@ -1193,6 +1209,59 @@
         "id"
       ],
       "title": "CustomObject",
+      "type": "object"
+    },
+    "FaceShape": {
+      "description": "A face against the average for the character's gender and age (0), each from least (-1) to most (1). Only the realistic\nrenderer has faces detailed enough to show it; blender/mvm/faces.py maps each to the shapes it moves.",
+      "properties": {
+        "width": {
+          "default": 0,
+          "description": "Narrow to wide or full",
+          "maximum": 1,
+          "minimum": -1,
+          "title": "Width",
+          "type": "number"
+        },
+        "jaw": {
+          "default": 0,
+          "description": "Narrow, pointed chin to broad, square jaw",
+          "maximum": 1,
+          "minimum": -1,
+          "title": "Jaw",
+          "type": "number"
+        },
+        "nose_width": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": -1,
+          "title": "Nose Width",
+          "type": "number"
+        },
+        "nose_length": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": -1,
+          "title": "Nose Length",
+          "type": "number"
+        },
+        "eyes": {
+          "default": 0,
+          "description": "Small to large",
+          "maximum": 1,
+          "minimum": -1,
+          "title": "Eyes",
+          "type": "number"
+        },
+        "lips": {
+          "default": 0,
+          "description": "Thin to full",
+          "maximum": 1,
+          "minimum": -1,
+          "title": "Lips",
+          "type": "number"
+        }
+      },
+      "title": "FaceShape",
       "type": "object"
     },
     "LineCue": {

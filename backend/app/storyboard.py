@@ -17,6 +17,7 @@ from app.models import (
     CustomObject,
     Expression,
     Gender,
+    Character,
     Hair,
     Hat,
     Held,
@@ -475,6 +476,16 @@ def _moods(draft: list[LooseMood], lyrics: Lyrics | None) -> list[dict]:
     return [{"at": t, "expression": e} for t, e in sorted(at.items())]
 
 
+def _already_cast(kept: list[Character]) -> str:
+    if not kept:
+        return ""
+    people = [c.model_dump(exclude={"svg", "keep", "face", "colors"}, exclude_none=True) for c in kept]
+    return (
+        f"\n\nThe creator has already cast these characters: {json.dumps(people)}\nThey are the leads, in this order. Use them in the scenes under exactly these ids and don't "
+        f'change them. List in "cast" only further characters, with other ids, and only if the story needs them (at most {MAX_CAST - len(kept)}).'
+    )
+
+
 def generate_storyboard(
     project: Project,
     analysis: AnalysisData,
@@ -483,12 +494,15 @@ def generate_storyboard(
     client: anthropic.Anthropic,
     illustration: Illustration = "library",
     objects: list[CustomObject] = (),
+    kept: list[Character] = (),
 ) -> Storyboard:
     film = _filmed(project)
     task = "Write the treatment, cast the film and plan a scene for every section of this song." if film else "Design the cast and a scene for every section of this song."
-    user = f"{directions_block(project, analysis)}{task}\n\n{_context(project, analysis, lyrics, plan, () if film else objects)}"
+    user = f"{directions_block(project, analysis)}{task}{_already_cast(kept)}\n\n{_context(project, analysis, lyrics, plan, () if film else objects)}"
     draft = _call_json(client, user, FilmStoryboard if film else LooseStoryboard, project.settings.style_effort, system=FILM_SYSTEM if film else SYSTEM)
-    cast = _cast(draft.cast)
+    # The creator's kept characters stay exactly as they are, whatever Claude wrote about them.
+    keep_ids = {c.id for c in kept}
+    cast = ([c.model_dump() for c in kept] + [c for c in _cast(draft.cast) if c["id"] not in keep_ids])[:MAX_CAST]
     # Objects Claude made for the creator's directions join the creator's own; their art is drawn with "Draw art".
     made = _new_objects(getattr(draft, "new_objects", []), {o.id for o in objects})
     cast_ids, object_ids = {c["id"] for c in cast}, {o.id for o in objects} | {o["id"] for o in made}
