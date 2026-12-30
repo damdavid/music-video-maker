@@ -1,6 +1,7 @@
 """The realistic renderer: planning for it, its endpoints, and the bpy-free logic it is built on."""
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -195,3 +196,23 @@ def test_every_action_and_manner_has_recorded_motion():
 def test_rotations_stay_rotations():
     turned = mocap.orthonormal(np.array([[0.0, 2.0, 0.0]]), np.array([[0.3, 1.0, 1.0]]))
     assert np.allclose(turned @ np.swapaxes(turned, -1, -2), np.eye(3), atol=1e-9)
+
+
+@pytest.mark.skipif(render.find_blender() is None, reason="needs Blender")
+def test_shared_shapes_survive_blender_being_cleared_between_scenes(tmp_path):
+    """A film clears Blender before each scene, which frees every mesh; a shape used in two scenes has to be made again."""
+    script = tmp_path / "check.py"
+    script.write_text(
+        f"import sys; sys.path.insert(0, {str(render.BLENDER_DIR)!r})\n"
+        "import bpy\n"
+        "from mvm import figure, wear\n"
+        "for scene in range(3):\n"
+        "    bpy.ops.wm.read_factory_settings(use_empty=True)\n"
+        "    for _ in range(2):\n"
+        "        made = [wear._solid_mesh(k, b) for k, b in wear.SHAPES.items()] + [figure._sphere()]\n"
+        "        assert all(len(m.vertices) for m in made)\n"
+        "    assert len(bpy.data.meshes) == len(made)  # shared within a scene, not copied\n"
+        "print('SHAPES OK')\n"
+    )
+    done = subprocess.run([render.find_blender(), "-b", "--factory-startup", "--python", str(script)], capture_output=True, text=True, timeout=120)
+    assert "SHAPES OK" in done.stdout, done.stdout + done.stderr

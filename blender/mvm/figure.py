@@ -27,20 +27,20 @@ MOODS = {
     "determined": (-20.0, -0.002, 0.9, 0.0),
 }
 
-_sphere_mesh = None
-
 
 def _sphere():
-    global _sphere_mesh
-    if _sphere_mesh is None:
+    # Looked up in Blender each time, since clearing Blender frees it.
+    mesh = bpy.data.meshes.get("mvm-figure-sphere")
+    if mesh is None:
         bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, radius=1.0)
         obj = bpy.context.active_object
-        _sphere_mesh = obj.data
-        for poly in _sphere_mesh.polygons:
+        mesh = obj.data
+        mesh.name = "mvm-figure-sphere"
+        for poly in mesh.polygons:
             poly.use_smooth = True
-        _sphere_mesh.materials.append(None)  # one slot, linked per object below, so figures can share this mesh
+        mesh.materials.append(None)  # one slot, linked per object below, so figures can share this mesh
         bpy.data.objects.remove(obj)
-    return _sphere_mesh
+    return mesh
 
 
 def pivot(name: str, parent, loc=(0.0, 0.0, 0.0)):

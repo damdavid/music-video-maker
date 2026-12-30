@@ -9,7 +9,6 @@ from mathutils import Vector
 from . import materials
 from .body import FORE_ARM, SHOULDER_X, SHOULDER_Z, TORSO_LEN, UPPER_ARM
 
-_meshes: dict = {}
 # Made of cloth on a lifelike figure (see human.py); the simple figure keeps its plain colours.
 CLOTHS = ("hatmain", "hatband", "hatpom", "hatbrim", "scarf", "pack", "packpocket", "strap", "plume", "armor-leather", "umbrella-main", "flag-main", "sash")
 # The guitar's far arm in 3D: [upper, lower] angles and how far it swings out to the side (degrees).
@@ -18,8 +17,9 @@ GUITAR_ABDUCT = 62.0
 
 
 def _solid_mesh(key: str, build):
-    mesh = _meshes.get(key)
-    if mesh is None or mesh.name not in bpy.data.meshes:
+    # Looked up in Blender each time: a film clears Blender between scenes, which frees every mesh made before.
+    mesh = bpy.data.meshes.get(f"mvm-{key}")
+    if mesh is None:
         bm = bmesh.new()
         build(bm)
         mesh = bpy.data.meshes.new(f"mvm-{key}")
@@ -28,7 +28,6 @@ def _solid_mesh(key: str, build):
         for poly in mesh.polygons:
             poly.use_smooth = True
         mesh.materials.append(None)  # one slot, linked per object, so every part can share the mesh
-        _meshes[key] = mesh
     return mesh
 
 
