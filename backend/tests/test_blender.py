@@ -475,9 +475,18 @@ def test_the_title_makes_room_for_a_square_cover_above_it_without_leaving_the_fr
         assert lay["title_y"] < cover_bottom and lay["artist_y"] < lay["title_y"] and lay["artist_y"] > -half_h
 
 
+def test_a_panning_cover_scrolls_a_picture_taller_than_its_plane_and_only_slides_a_wider_one():
+    box = (16 / 9) / (1 + rules.PAN_EXTRA)  # the panning plane is a little taller than the frame
+    for w, h in ((900, 1600), (1200, 900)):  # narrower than the plane: the texture window is a band the pan climbs, bottom to top
+        _, _, v0, v1 = rules.cover_crop(w, h, box)
+        assert v1 - v0 == pytest.approx((w / h) / box) and v0 == pytest.approx(1 - v1)
+    assert rules.cover_crop(2100, 900, box)[2:] == (0.0, 1.0)  # wider than the plane: nothing to scroll; the plane's own extra height travels
+
+
 def test_the_cover_layout_is_above_by_default_including_for_projects_saved_before_it_existed():
     assert Project(id="p").settings.title_cover_layout == "above"
     assert Project.model_validate({"id": "p", "settings": {"aspect": "9:16"}}).settings.title_cover_layout == "above"
     assert Settings(title_cover_layout="full").title_cover_layout == "full"
+    assert Project(id="p").settings.title_cover_pan is False
     with pytest.raises(ValueError):
         Settings(title_cover_layout="sideways")

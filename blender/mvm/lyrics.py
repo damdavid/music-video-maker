@@ -6,7 +6,7 @@ import bpy
 from mathutils import Vector
 
 from . import materials
-from .rules import cover_crop, title_layout
+from .rules import PAN_EXTRA, cover_crop, title_layout
 from .timing import FADES, REVEAL_LEAD, appear_times, line_fade_out, line_words
 
 FONT_CANDIDATES = (
@@ -232,7 +232,44 @@ def _cover_plane(scene, parent, path: str, width: float, height: float, y: float
     return obj
 
 
-def build_title(scene, cam_obj, title: str, artist: str, window_s: float, fps: int, palette: tuple[str, str], size: tuple[int, int], start_s: float = 0.0, cover_path: str | None = None, cover_layout: str = "above"):
+def _scripted(fcurve, expression: str) -> None:
+    fcurve.driver.type = "SCRIPTED"
+    fcurve.driver.expression = expression
+
+
+def _panning_cover(scene, parent, path: str, width: float, height: float, z: float, fade: tuple[float, float, float, float]):
+    """The cover filling a width x height frame and drifting from the picture's bottom to its top over the card.
+
+    The plane is PAN_EXTRA taller than the frame and slides down over it while the texture window climbs the picture's own overflow;
+    both ride a driver on the frame number, so the motion is steady however the fade is keyed.
+    """
+    try:
+        image = bpy.data.images.load(path, check_existing=True)
+    except RuntimeError:
+        return None
+    if image.size[0] < 1 or image.size[1] < 1:
+        return None
+    box_h = height * (1 + PAN_EXTRA)
+    u0, u1, v0, v1 = cover_crop(*image.size, width / box_h)
+    window = v1 - v0
+    obj = _quad(scene, parent, "title-cover", width, box_h, 0.0, z, (u0, u1, 0.0, window))
+    mat = fade_image_material("title-cover", image, fade)
+    nt = mat.node_tree
+    tex = next(n for n in nt.nodes if n.type == "TEX_IMAGE")
+    coords = nt.nodes.new("ShaderNodeTexCoord")
+    mapping = nt.nodes.new("ShaderNodeMapping")
+    mapping.vector_type = "POINT"
+    nt.links.new(coords.outputs["UV"], mapping.inputs["Vector"])
+    nt.links.new(mapping.outputs["Vector"], tex.inputs["Vector"])
+    obj.data.materials.append(mat)
+    start, end = fade[0], fade[3]
+    progress = f"min(max((frame - {start!r}) / {max(end - start, 1.0)!r}, 0), 1)"
+    _scripted(nt.driver_add(mapping.inputs["Location"].path_from_id() + ".default_value", 1), f"{1 - window!r} * {progress}")
+    _scripted(obj.driver_add("location", 1), f"{height * PAN_EXTRA / 2!r} * (1 - 2 * {progress})")
+    return obj
+
+
+def build_title(scene, cam_obj, title: str, artist: str, window_s: float, fps: int, palette: tuple[str, str], size: tuple[int, int], start_s: float = 0.0, cover_path: str | None = None, cover_layout: str = "above", cover_pan: bool = False):
     """The song title and artist (over or above a cover picture, if given), centred in front of the camera, fading in and out over `window_s` seconds from `start_s`."""
     anchor = bpy.data.objects.new("title-anchor", None)
     scene.collection.objects.link(anchor)
@@ -249,7 +286,10 @@ def build_title(scene, cam_obj, title: str, artist: str, window_s: float, fps: i
     cover = None
     if cover_path and cover_layout == "full":
         # Oversized a little so no edge shows; the dim layer sits between the picture and the text.
-        cover = _cover_plane(scene, anchor, cover_path, half_w * 2.04, half_h * 2.04, 0.0, -DEPTH - 0.02, fade)
+        if cover_pan:
+            cover = _panning_cover(scene, anchor, cover_path, half_w * 2.04, half_h * 2.04, -DEPTH - 0.02, fade)
+        else:
+            cover = _cover_plane(scene, anchor, cover_path, half_w * 2.04, half_h * 2.04, 0.0, -DEPTH - 0.02, fade)
         if cover:
             dim = _quad(scene, anchor, "title-dim", half_w * 2.04, half_h * 2.04, 0.0, -DEPTH - 0.01)
             dim.data.materials.append(fade_material("title-dim", "#000000", fade, peak=0.4))

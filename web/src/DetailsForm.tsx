@@ -105,6 +105,9 @@ export function DetailsForm({ meta, settings, onMeta, onSettings }: Props) {
             <option value="full">Full screen behind the text</option>
           </select>
         </label>
+        <label title="With the full-screen cover layout: the picture drifts slowly from its bottom to its top while the card shows.">
+          <input type="checkbox" checked={settings.title_cover_pan ?? false} disabled={(settings.title_cover_layout ?? "above") !== "full"} onChange={(e) => onSettings({ ...settings, title_cover_pan: e.target.checked })} /> Pan the full-screen cover upward
+        </label>
         <label>
           <input type="checkbox" checked={settings.lyric_video} onChange={(e) => onSettings({ ...settings, lyric_video: e.target.checked })} /> Lyric video (show lyrics on screen)
         </label>

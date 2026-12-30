@@ -25,6 +25,7 @@ export type Renderer = "remotion" | "blender" | "slideshow";
 export type TitleCard = boolean;
 export type TitleCardEnd = boolean;
 export type TitleCoverLayout = "above" | "full";
+export type TitleCoverPan = boolean;
 export type LyricFade = "hard" | "normal" | "gentle";
 export type Crowds = boolean;
 export type Transitions = "music" | "plan";
@@ -370,6 +371,7 @@ export interface Settings {
   title_card?: TitleCard;
   title_card_end?: TitleCardEnd;
   title_cover_layout?: TitleCoverLayout;
+  title_cover_pan?: TitleCoverPan;
   lyric_fade?: LyricFade;
   crowds?: Crowds;
   transitions?: Transitions;
