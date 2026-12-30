@@ -5,12 +5,13 @@ import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+from typing import get_args
 
 import numpy as np
 import pytest
 
 from app import jobs, locations, main, render
-from app.models import Project, Scene, Settings, Shot, Storyboard
+from app.models import Held, Project, Scene, Settings, Shot, Storyboard
 from app.storyboard import FILM_SYSTEM, SYSTEM, FilmRedo, FilmStoryboard, generate_storyboard, regenerate_scene
 from tests.client import make_client
 from tests.test_render import _analysis as one_section
@@ -19,7 +20,7 @@ from tests.test_style_plan import PROJECT, FakeClient, _analysis
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "blender"))
-from mvm import clips, filmplan, mocap  # noqa: E402
+from mvm import clips, filmplan, grip, mocap  # noqa: E402
 
 FILMED = PROJECT.model_copy(update={"settings": Settings(renderer="blender")})
 DAY_ROAD = next(p["id"] for p in locations.LOCATIONS if p["setting"] == "road" and p["time"] == "day")
@@ -216,3 +217,28 @@ def test_shared_shapes_survive_blender_being_cleared_between_scenes(tmp_path):
     )
     done = subprocess.run([render.find_blender(), "-b", "--factory-startup", "--python", str(script)], capture_output=True, text=True, timeout=120)
     assert "SHAPES OK" in done.stdout, done.stdout + done.stderr
+
+
+def test_everything_that_can_be_held_has_a_grip_the_wrist_can_make():
+    assert set(grip.HOLDS) == set(get_args(Held)) - {"guitar"}
+    rng = np.random.default_rng(3)
+    for handed in (1.0, -1.0):
+        hand = grip.Hand(np.zeros(3), [], np.zeros(0), np.array([0.0, 0, -1]), np.array([0.0, -1, 0]), np.array([handed, 0, 0]))
+        forearm = rng.normal(size=(200, 3))
+        forearm /= np.linalg.norm(forearm, axis=1, keepdims=True)
+        for kind, hold in grip.HOLDS.items():
+            turn = grip.turn_hand(hand, hold, forearm, np.broadcast_to(np.eye(3), (200, 3, 3)))
+            assert np.allclose(turn @ np.swapaxes(turn, -1, -2), np.eye(3), atol=1e-6), kind
+            assert np.allclose(np.linalg.det(turn), 1), kind  # never a mirrored hand
+            bent = np.degrees(np.arccos(np.clip(np.sum((turn @ hand.along) * forearm, 1), -1, 1)))
+            assert bent.max() < 51, kind
+
+
+def test_a_closed_finger_goes_round_the_handle_and_not_through_it():
+    centre, start = np.array([0.0, 0.02]), np.array([0.005, 0.0])
+    at, heading = start, grip._wrap(start, (0.03, 0.025, 0.025), centre, 0.02, 1.0, grip.MOST, 0.0)
+    for d, length in zip(heading, (0.03, 0.025, 0.025)):
+        steps = at + np.linspace(0, length, 20)[:, None] * d
+        assert np.linalg.norm(steps - centre, axis=1).min() > 0.0195
+        at = at + length * d
+    assert heading[-1][0] < 0  # and comes back toward the palm

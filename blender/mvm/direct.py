@@ -2,17 +2,10 @@
 
 import numpy as np
 
-from . import perform
+from . import grip, perform
 from .perform import Performance, Skeleton, about, aim_arm, bow, curl, look, turn_z
 
 X, Y = np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0])
-# Where the right wrist goes to carry each thing, in heights, for someone facing -Y (their right is -X); None lets the arm hang.
-GRIPS = {
-    "umbrella": (-0.10, -0.15, 0.70), "suitcase": None, "microphone": (-0.035, -0.125, 0.825), "flowers": (-0.05, -0.17, 0.66), "lantern": (-0.15, -0.2, 0.63),
-    "book": (-0.04, -0.19, 0.67), "phone": (-0.05, -0.2, 0.77), "flag": (-0.13, -0.2, 0.7), "balloon": (-0.14, -0.14, 0.68), "cup": (-0.07, -0.16, 0.72),
-    "sword": (-0.17, -0.16, 0.58), "shield": (-0.13, -0.17, 0.66),
-}
-ELBOW_OUT = {"microphone": (0.9, 0.2, -0.7), "phone": (0.4, 0.2, -1.0)}
 
 
 def chest_point(p: Performance, sk: Skeleton, at) -> np.ndarray:
@@ -62,8 +55,8 @@ def nod(p: Performance, sk: Skeleton, beat: np.ndarray, energy: np.ndarray, amou
         p.turn[:, i] = about(p.turn[:, i] @ X, dip * k) @ p.turn[:, i]
 
 
-def carry(p: Performance, sk: Skeleton, H: float, kind: str, held: np.ndarray, t: np.ndarray, beat: np.ndarray, energy: np.ndarray, guitar=None) -> None:
-    """Puts the arms where an item needs them while it is held (`held` is 0..1 per frame)."""
+def carry(p: Performance, sk: Skeleton, H: float, kind: str, held: np.ndarray, t: np.ndarray, beat: np.ndarray, energy: np.ndarray, guitar=None, grasp=None) -> None:
+    """Puts the arms where an item needs them while it is held (`held` is 0..1 per frame). `grasp` is Human.grasp's for the item."""
     if kind == "guitar" and guitar is not None:
         neck, strings = guitar
         strum = np.sin(2 * np.pi * beat) * (0.012 + 0.02 * energy) * H
@@ -72,11 +65,20 @@ def carry(p: Performance, sk: Skeleton, H: float, kind: str, held: np.ndarray, t
         aim_arm(p, sk, "Right", chest_point(p, sk, np.asarray(strings) + np.array([-0.06, -0.035, 0.05]) * H) + np.stack([0 * t, 0 * t, strum], 1), held, (1.0, 0.4, -0.5))
         curl(p, sk, "Left", 0.22 + 0.4 * held)
         return
-    grip = GRIPS.get(kind)
-    if grip is not None:
+    if grasp is not None:
+        hold, hand, middle, _ = grasp
         sway = np.stack([0.006 * _breath(t, 3.1), 0.006 * _breath(t, 2.6), 0.008 * _breath(t, 2.2)], 1) * H
-        aim_arm(p, sk, "Right", chest_point(p, sk, np.array(grip) * H) + sway, held, ELBOW_OUT.get(kind, (0.35, 0.5, -1.0)))
-    curl(p, sk, "Right", 0.25 + 0.4 * held)
+        goal = chest_point(p, sk, np.array(hold.at) * H) + sway
+        offset = np.zeros_like(goal)
+        for _ in range(3):  # how the hand turns depends on where the arm ends up, and the other way round
+            aim_arm(p, sk, "Right", goal - offset, held, hold.pole)
+            offset = _held_turn(p, sk, hold, hand) @ (middle - hand.wrist)
+        p.held = [*(p.held or []), (held, hold, hand)]
+
+
+def _held_turn(p: Performance, sk: Skeleton, hold, hand) -> np.ndarray:
+    forearm = p.turn[:, sk.index("RightForeArm")] @ sk.dir("RightForeArm")
+    return grip.turn_hand(hand, hold, forearm, p.turn[:, sk.index("Spine1")])
 
 
 def to_world(points: np.ndarray, yaw: np.ndarray, place: np.ndarray) -> np.ndarray:
@@ -159,5 +161,7 @@ def settle(p: Performance, sk: Skeleton) -> None:
     for side, fingers in (p.flat or {}).items():
         perform.lay_hand(p, sk, side, fingers)
         curl(p, sk, side, 0.12)
+    for held, hold, hand in p.held or ():
+        perform.set_hand(p, sk, "Right", _held_turn(p, sk, hold, hand), held)
 
 
