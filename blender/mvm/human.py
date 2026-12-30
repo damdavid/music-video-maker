@@ -11,9 +11,9 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
-from . import assets, faces, materials, mhdata, wear
+from . import assets, faces, grip, materials, mhdata, wear
 
-from .perform import Performance, Skeleton, hand_rest, local
+from .perform import Performance, Skeleton, local
 
 EYES = ("LeftEye", "RightEye")
 # What each outfit is made of: a garment, shoes, and whether its print is replaced by plain cloth.
@@ -180,6 +180,7 @@ class Human:
         self.head = self.face
         wear.add_accessories(self, list(accessories or ()), colors)
         self.held: dict[str, wear.Held] = {}
+        self.grasp: dict[str, tuple] = {}  # item -> how it is held, the resting hand, the middle of the grip and the item's axes there
         self._holding = "?"
 
     def gender_scale(self) -> float:
@@ -223,6 +224,8 @@ class Human:
     def _mesh(self, part: str, obj: mhdata.Obj, verts: np.ndarray, weights: np.ndarray, mats, units: dict, keep=None, face_mat=None, smooth: bool = True):
         faces = [i for i, (f, g) in enumerate(zip(obj.faces, obj.groups)) if keep is None or keep(f, g)]
         used = np.array(sorted({v for i in faces for v in obj.faces[i]}))
+        if part == "body":
+            self.body_verts = used
         remap = np.full(len(verts), -1)
         remap[used] = np.arange(len(used))
         mesh = bpy.data.meshes.new(f"{self.name}-{part}")
@@ -448,14 +451,36 @@ class Human:
     def add_held(self, kind: str, colors: dict) -> None:
         if kind not in self.held:
             h = self.held[kind] = wear.Held(self, kind, colors)
-            if h.grip is not None:  # what is carried stays upright; only where the hand is changes
-                h.grip.location.z = 0.0
-                h.grip.rotation_euler = (np.radians(h.tilt), np.radians(h.tilt_y), 0.0)
+            if h.grip is not None:
+                h.grip.parent, h.grip.location, h.grip.rotation_mode = self.arm, (0.0, 0.0, 0.0), "QUATERNION"
+                self._close_hand(kind)
+
+    def _close_hand(self, kind: str) -> None:
+        """Works out how the right hand closes on an item and keeps that as a shape of the body, switched on while it is held."""
+        base, hold = mhdata.load_base(assets.MPFB), grip.HOLDS[kind]
+        at = self.place(self.verts)
+        fingers = [np.array([at[base.joints[f"joint-r-finger-{f}-{j}"]].mean(0) for j in range(1, 5)]) for f in range(1, 6)]
+        w = lambda *names: base.weights[:, [base.order.index(n) for n in names]].sum(1)
+        thumb = w("RThumb") > 0.5
+        hand = grip.read_hand(at, self.sk.head[self.sk.index("RightHand")], fingers, (w("RightHand", "RightFingerBase", "RightHandFinger1", "RThumb") > 0.5) & ~thumb, thumb)
+        shape, middle, axes = grip.close(at, hand, hold, self.h)
+        self.grasp[kind] = (hold, hand, middle, axes)
+        body = self.meshes[0]
+        if not body.data.shape_keys:
+            body.shape_key_add(name="Basis")
+        body.shape_key_add(name=f"hold-{kind}").data.foreach_set("co", shape[self.body_verts].astype(np.float32).ravel())
 
     def hold(self, frame: int, kind: str | None) -> None:
         if kind == self._holding:
             return
-        self._holding = kind
+        before, self._holding = self._holding, kind
+        for k in self.grasp:
+            closed = self.meshes[0].data.shape_keys.key_blocks[f"hold-{k}"]
+            if before != "?":  # closes as the item appears, not slowly from the last change
+                closed.value = float(k == before)
+                closed.keyframe_insert("value", frame=frame - 1)
+            closed.value = float(k == kind)
+            closed.keyframe_insert("value", frame=frame)
         for k, h in self.held.items():
             h.show(frame, k == kind)
 
@@ -479,8 +504,19 @@ class Human:
             curves.set(f'pose.bones["{e}"].rotation_quaternion', _quats(r.T @ look @ r), frames, e)
         curves.set("location", place, frames)
         curves.set("rotation_euler", np.stack([np.zeros(F), np.zeros(F), yaw], 1), frames)
-        if self.held:
-            _Curves(self.wrist["R"]).set("location", self.grip_at(p, "R"), frames)
+        for kind, (hold, hand, middle, axes) in self.grasp.items():
+            i = sk.index("RightHand")
+            turn = p.turn[:, i]
+            place_in = p.joints(sk)[:, i] + turn @ (middle - sk.head[i])
+            facing = turn @ axes
+            if hold.hangs:  # upright, with its handle lying in the hand
+                x = facing[:, :, 2] * [1, 1, 0]
+                x /= np.maximum(np.linalg.norm(x, axis=1, keepdims=True), 1e-6)
+                z = np.broadcast_to(np.array([0.0, 0.0, 1.0]), x.shape)
+                facing = np.stack([x, np.cross(z, x), z], 2)
+            item = _Curves(self.held[kind].grip)
+            item.set("location", place_in, frames)
+            item.set("rotation_quaternion", _quats(facing), frames)
         for o in self.meshes:
             keys = o.data.shape_keys
             if keys:
@@ -488,13 +524,6 @@ class Human:
                 for block in keys.key_blocks[1:]:
                     if block.name in face:
                         kc.set(f'key_blocks["{block.name}"].value', face[block.name][:, None], frames, scalar=True)
-
-    def grip_at(self, p: Performance, side: str) -> np.ndarray:
-        """Where something held in a hand is, per frame, in the person's own space: the middle of the closed fingers."""
-        sk, long = self.sk, "Left" if side == "L" else "Right"
-        joints = p.joints(sk)
-        hand, finger = sk.index(f"{long}Hand"), sk.index(f"{long}FingerBase")
-        return joints[:, hand] * 0.2 + joints[:, finger] * 0.8 + (p.turn[:, hand] @ hand_rest(sk, long)[2]) * 0.02 * self.h
 
 
 def expression(mood: np.ndarray, names: list[str], strength: np.ndarray, blink: np.ndarray, sing: np.ndarray, wide: np.ndarray) -> dict[str, np.ndarray]:

@@ -326,19 +326,34 @@ class Held:
         n = f"{fig.name}-{kind}"
         accent = _mat(fig, f"{kind}-main", c["accent"], 0.55)
         dark = _mat(fig, f"{kind}-dark", _shade(c["bottom"], -15), 0.5, 0.3)
+        real = getattr(fig, "real", False)  # held in a closed hand (see grip.py), so handles have to be where the fingers are
         if kind == "umbrella":
             self.tilt_y = 12.0  # leans over the head, which is toward the middle of the body
             between(f"{n}-shaft", g, (0, 0, -0.09 * H), (0, 0, 0.62 * H), 0.004 * H, dark)
             part(f"{n}-canopy", g, "cone", (0, 0, 0.61 * H), (0.21 * H, 0.21 * H, 0.1 * H), accent)
             part(f"{n}-tip", g, "sphere", (0, 0, 0.665 * H), (0.008 * H,) * 3, dark)
             torus(f"{n}-hook", g, (0.014 * H, 0, -0.095 * H), 0.014 * H, 0.0035 * H, dark, (math.radians(90), 0, 0))
+        elif kind == "suitcase" and real:
+            for sx in (-1, 1):
+                between(f"{n}-post", g, (sx * 0.032 * H, 0, 0.0), (sx * 0.038 * H, 0, -0.034 * H), 0.004 * H, dark)
+            between(f"{n}-handle", g, (-0.034 * H, 0, 0), (0.034 * H, 0, 0), 0.0065 * H, dark)
+            part(f"{n}-case", g, "cube", (0, 0, -0.105 * H), (0.23 * H, 0.055 * H, 0.15 * H), accent)
+            for sx in (-1, 1):
+                part(f"{n}-strap", g, "cube", (sx * 0.07 * H, 0, -0.105 * H), (0.014 * H, 0.0575 * H, 0.1525 * H), dark)
         elif kind == "suitcase":
             part(f"{n}-case", g, "cube", (0, 0, -0.145 * H), (0.1 * H, 0.04 * H, 0.08 * H), accent)
             torus(f"{n}-handle", g, (0, 0, -0.098 * H), 0.024 * H, 0.004 * H, dark, (math.radians(90), 0, 0))
             part(f"{n}-latch", g, "cube", (0, -0.0205 * H, -0.145 * H), (0.03 * H, 0.002 * H, 0.012 * H), _mat(fig, "latch", "#d8c070", 0.3, 0.9))
         elif kind == "microphone":
-            between(f"{n}-handle", g, (0, 0, -0.045 * H), (0, 0, 0.052 * H), 0.0072 * H, dark)
+            between(f"{n}-handle", g, (0, 0, -0.045 * H), (0, 0, 0.052 * H), (0.0078 if real else 0.0072) * H, dark)
             part(f"{n}-ball", g, "sphere", (0, 0, 0.062 * H), (0.0135 * H,) * 3, _mat(fig, "micball", "#b9bcc6", 0.35, 0.8))
+        elif kind == "flowers" and real:
+            stem = _mat(fig, "stem", "#3f7a3f", 0.8)
+            between(f"{n}-stems", g, (0, 0, -0.05 * H), (0, 0, 0.03 * H), 0.0085 * H, stem)
+            part(f"{n}-wrap", g, "cone", (0, 0, 0.058 * H), (0.034 * H, 0.034 * H, 0.075 * H), _mat(fig, "wrap", "#f2ecdb", 0.8), (math.pi, 0, 0))
+            for k, (dx, dy, dz, col) in enumerate(((0, 0, 0.125, "#e05a8a"), (0.022, 0.008, 0.112, "#f1c4d6"), (-0.022, -0.006, 0.114, "#e9b949"), (0.004, -0.022, 0.11, "#c8506e"), (-0.004, 0.022, 0.112, "#f4ead8"))):
+                between(f"{n}-stem", g, (0, 0, 0.04 * H), (dx * H, dy * H, dz * H), 0.002 * H, stem)
+                part(f"{n}-bloom", g, "sphere", (dx * H, dy * H, (dz + 0.004) * H), (0.017 * H, 0.017 * H, 0.012 * H), _mat(fig, f"bloom{k}", col, 0.7))
         elif kind == "flowers":
             self.tilt = -10.0
             part(f"{n}-wrap", g, "cone", (0, 0, 0.0), (0.03 * H, 0.03 * H, 0.08 * H), _mat(fig, "wrap", "#f2ecdb", 0.8), (math.pi, 0, 0))
@@ -347,7 +362,12 @@ class Held:
                 part(f"{n}-bloom", g, "sphere", (dx * H, dy * H, (dz + 0.008) * H), (0.017 * H, 0.017 * H, 0.011 * H), _mat(fig, f"bloom{k}", col, 0.7))
         elif kind == "lantern":
             glow = materials.emissive(f"{fig.name}-lantern-glow", "#ffcf7a", 10.0)
-            between(f"{n}-rope", g, (0, 0, 0.0), (0, 0, -0.06 * H), 0.002 * H, dark)
+            if real:  # a bar to hold, and wires down to the lid
+                between(f"{n}-bar", g, (-0.03 * H, 0, 0), (0.03 * H, 0, 0), 0.005 * H, dark)
+                for sx in (-1, 1):
+                    between(f"{n}-wire", g, (sx * 0.029 * H, 0, 0), (sx * 0.022 * H, 0, -0.065 * H), 0.0015 * H, dark)
+            else:
+                between(f"{n}-rope", g, (0, 0, 0.0), (0, 0, -0.06 * H), 0.002 * H, dark)
             part(f"{n}-cap", g, "cyl", (0, 0, -0.065 * H), (0.026 * H, 0.026 * H, 0.008 * H), dark)
             part(f"{n}-glass", g, "cyl", (0, 0, -0.1 * H), (0.022 * H, 0.022 * H, 0.062 * H), glow)
             part(f"{n}-base", g, "cyl", (0, 0, -0.136 * H), (0.026 * H, 0.026 * H, 0.008 * H), dark)
@@ -358,10 +378,18 @@ class Held:
             lamp.parent, lamp.location = g, (0, 0, -0.1 * H)
         elif kind == "book":
             self.tilt = -16.0
+            if real:
+                part(f"{n}-cover", g, "cube", (0, 0, 0.022 * H), (0.085 * H, 0.013 * H, 0.125 * H), accent)
+                part(f"{n}-pages", g, "cube", (-0.002 * H, 0, 0.022 * H), (0.085 * H, 0.0095 * H, 0.121 * H), _mat(fig, "pages", "#f2ecdb", 0.9))
+                return
             part(f"{n}-cover", g, "cube", (0, -0.002 * H, 0.04 * H), (0.1 * H, 0.012 * H, 0.15 * H), accent)
             part(f"{n}-pages", g, "cube", (0, -0.004 * H, 0.04 * H), (0.09 * H, 0.009 * H, 0.14 * H), _mat(fig, "pages", "#f2ecdb", 0.9))
         elif kind == "phone":
             self.tilt = -14.0
+            if real:
+                part(f"{n}-body", g, "cube", (0, 0, 0.012 * H), (0.041 * H, 0.0048 * H, 0.085 * H), _mat(fig, "phonebody", "#15151c", 0.3, 0.5))
+                part(f"{n}-screen", g, "cube", (0, -0.0025 * H, 0.012 * H), (0.038 * H, 0.0006 * H, 0.081 * H), materials.emissive(f"{fig.name}-screen", "#bfe3ff", 2.0))
+                return
             part(f"{n}-body", g, "cube", (0, -0.004 * H, 0.03 * H), (0.034 * H, 0.005 * H, 0.068 * H), _mat(fig, "phonebody", "#15151c", 0.3, 0.5))
             part(f"{n}-screen", g, "cube", (0, -0.0072 * H, 0.03 * H), (0.03 * H, 0.001 * H, 0.06 * H), materials.emissive(f"{fig.name}-screen", "#bfe3ff", 2.0))
         elif kind == "flag":
@@ -371,6 +399,16 @@ class Held:
         elif kind == "shield":
             # Face on to the side of the arm, like a round shield strapped to the forearm.
             self.tilt = 0.0
+            if real:  # a bar across the back to hold; the disc stands off the knuckles, facing out from the back of the hand
+                from .figure import pivot
+
+                bar = _mat(fig, "shield-bar", _shade(c["bottom"], -15), 0.6)
+                between(f"{n}-bar", g, (0, 0, -0.05 * H), (0, 0, 0.05 * H), 0.007 * H, bar)
+                for sz in (-1, 1):
+                    between(f"{n}-post", g, (0, 0, sz * 0.05 * H), (0, 0.045 * H, sz * 0.06 * H), 0.006 * H, bar)
+                g = pivot(f"{n}-face", g, (0, 0, 0))
+                g.rotation_euler = (0, 0, math.radians(-90))
+                g.location = (0, -0.012 * H, 0)
             rim = _mat(fig, "shield-rim", _shade(c["accent"], -35), 0.4, 0.8)
             part(f"{n}-disc", g, "cyl", (-0.06 * H, 0, 0.0), (0.17 * H, 0.17 * H, 0.014 * H), accent, (0, math.radians(90), 0))
             torus(f"{n}-rim", g, (-0.066 * H, 0, 0.0), 0.17 * H, 0.012 * H, rim, (0, math.radians(90), 0))
@@ -390,6 +428,10 @@ class Held:
             between(f"{n}-string", g, (0, 0, 0.0), (0.02 * H, 0, 0.4 * H), 0.0012 * H, _mat(fig, "string", "#20202a", 0.6))
             part(f"{n}-balloon", g, "sphere", (0.02 * H, 0, 0.47 * H), (0.065 * H, 0.065 * H, 0.08 * H), _mat(fig, "balloon", c["accent"], 0.2))
         elif kind == "cup":
+            if real:  # a tumbler: an ear would go through the hand that is round it
+                part(f"{n}-mug", g, "cyl", (0, 0, 0.004 * H), (0.0195 * H, 0.0195 * H, 0.06 * H), accent)
+                part(f"{n}-drink", g, "cyl", (0, 0, 0.0342 * H), (0.017 * H, 0.017 * H, 0.0006 * H), _mat(fig, "drink", "#3a2114", 0.2))
+                return
             part(f"{n}-mug", g, "cyl", (0, 0, 0.0), (0.02 * H, 0.02 * H, 0.04 * H), accent)
             torus(f"{n}-ear", g, (0.022 * H, 0, 0.0), 0.011 * H, 0.0035 * H, accent, (math.radians(90), 0, 0))
 

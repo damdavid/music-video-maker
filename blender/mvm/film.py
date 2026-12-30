@@ -246,7 +246,7 @@ class Film:
                 if kind == "guitar":
                     at = np.array(who.spine_rest)
                     guitar = (at + np.array(rig.neck), at + np.array(rig.strings))
-                direct.carry(p, sk, H, kind, held, t, self.beat, self.energy, guitar)
+                direct.carry(p, sk, H, kind, held, t, self.beat, self.energy, guitar, who.grasp.get(kind))
             o.update(p=p, sk=sk, place=place, yaws=np.full(n, o["yaw"]), holding=holding, phase=phase)
         for o in cast:
             if o["pair"] and o["pair"].role == "a":

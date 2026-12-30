@@ -43,6 +43,7 @@ class Skeleton:
 class Performance:
     turn: np.ndarray  # (F, B, 3, 3)
     hips: np.ndarray  # (F, 3)
+    held: list | None = None  # what the right hand holds: (how much per frame, how, the hand), see direct.carry
     flat: dict | None = None  # hands lying flat on something: side -> which way the fingers point
 
     def joints(self, sk: Skeleton) -> np.ndarray:
@@ -363,6 +364,16 @@ def lay_hand(p: Performance, sk: Skeleton, side: str, fingers: np.ndarray) -> No
     turn = orthonormal(fingers, np.broadcast_to(UP, fingers.shape)) @ orthonormal(along, out).T
     for n in (f"{side}Hand", *(("LThumb", "LeftFingerBase", "LeftHandFinger1") if side == "Left" else ("RThumb", "RightFingerBase", "RightHandFinger1"))):
         p.turn[:, sk.index(n)] = turn
+
+
+def set_hand(p: Performance, sk: Skeleton, side: str, turn: np.ndarray, weight: np.ndarray) -> None:
+    """Turns a hand, fingers and all, and lets the forearm's skin take up half of the twist."""
+    f = sk.index(f"{side}ForeArm")
+    for n in (f"{side}Hand", *(("LThumb", "LeftFingerBase", "LeftHandFinger1") if side == "Left" else ("RThumb", "RightFingerBase", "RightHandFinger1"))):
+        p.turn[:, sk.index(n)] = mix(p.turn[:, sk.index(n)], turn, weight)
+    axis = sk.dir(f"{side}ForeArm")
+    _, roll = split(np.swapaxes(p.turn[:, f], -1, -2) @ p.turn[:, sk.index(f"{side}Hand")], axis)
+    p.turn[:, f] = p.turn[:, f] @ about(np.broadcast_to(axis, (len(roll), 3)), np.clip(roll, -1.6, 1.6) * 0.5 * weight)
 
 
 def curl(p: Performance, sk: Skeleton, side: str, amount) -> None:
