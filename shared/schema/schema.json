@@ -161,6 +161,11 @@
           "title": "Title Cover Layout",
           "type": "string"
         },
+        "title_cover_pan": {
+          "default": false,
+          "title": "Title Cover Pan",
+          "type": "boolean"
+        },
         "lyric_fade": {
           "default": "gentle",
           "enum": [

@@ -188,6 +188,9 @@ def scenery_mood(energy: float, onset: float, pulse: float) -> dict:
     return dict(gust=clamp((onset - 0.4) / 0.6), energy=clamp(energy), glow=clamp(0.45 * energy + 0.55 * pulse), flicker=clamp(0.15 + 0.85 * onset))
 
 
+PAN_EXTRA = 0.15  # a panning cover is this much taller than the frame (video/src/TitleCard.tsx PAN_EXTRA)
+
+
 def cover_crop(width: int, height: int, aspect: float = 1.0) -> tuple[float, float, float, float]:
     """The centred part of a picture with the given width/height ratio, as texture bounds (u0, u1, v0, v1): what object-fit: cover shows in TitleCard.tsx."""
     ratio = width / height

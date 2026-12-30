@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { AbsoluteFill, Img, useVideoConfig } from "remotion";
 import type { Meta } from "../../shared/types";
 import { background, brightestAccent, foreground, hexToHsl } from "./color";
@@ -16,6 +17,8 @@ type Props = {
   cover?: string | null;
   /** "above": a square over the text; "full": the picture fills the frame with the text over it. */
   coverLayout?: "above" | "full";
+  /** With a full-screen cover: drift from the bottom of the picture to the top over the card. */
+  coverPan?: boolean;
   /** Write the title with a pen instead of setting it in type. */
   handwritten?: boolean;
   /** Seconds the opening card holds (default 4, 0 for none); a lyric video holds it through the intro. */
@@ -24,6 +27,18 @@ type Props = {
   closeFor?: number;
 };
 
+/** Extra picture height, as a fraction of the frame, that a panning cover gets so even a wide picture has somewhere to travel. */
+export const PAN_EXTRA = 0.15;
+
+/**
+ * A full-screen cover, or one panning from its bottom (progress 0) to its top (1). The picture is a little taller than the frame
+ * and slides down over it while its own overflow (a tall picture) scrolls, so it always starts bottom-aligned and ends top-aligned.
+ */
+export function panStyle(progress: number | null): CSSProperties {
+  if (progress === null) return { position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" };
+  return { position: "absolute", left: 0, width: "100%", height: `${(1 + PAN_EXTRA) * 100}%`, top: `${-PAN_EXTRA * (1 - progress) * 100}%`, objectFit: "cover", objectPosition: `50% ${(1 - progress) * 100}%` };
+}
+
 /** The card's fade at time t and how far into its own window it is, or null when it is not showing. */
 export function cardPhase(t: number, duration: number, openFor: number, closeFor: number): { opacity: number; local: number; window: number } | null {
   if (t < openFor) return { opacity: fadeEnvelope(t, 0, openFor, Math.min(0.9, openFor / 3)), local: t, window: openFor };
@@ -31,7 +46,7 @@ export function cardPhase(t: number, duration: number, openFor: number, closeFor
   return null;
 }
 
-export const TitleCard = ({ meta, t, duration, palette, fontFamily, cover = null, coverLayout = "above", handwritten = false, openFor = CARD_S, closeFor = CARD_S }: Props) => {
+export const TitleCard = ({ meta, t, duration, palette, fontFamily, cover = null, coverLayout = "above", coverPan = false, handwritten = false, openFor = CARD_S, closeFor = CARD_S }: Props) => {
   const { width, height } = useVideoConfig();
   const phase = cardPhase(t, duration, openFor, closeFor);
   if (!phase || (!meta.title && !meta.artist && !cover)) return null;
@@ -53,7 +68,7 @@ export const TitleCard = ({ meta, t, duration, palette, fontFamily, cover = null
     <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", opacity, fontFamily, color: ink, textAlign: "center", textShadow: `0 2px 30px rgba(${halo},0.7)` }}>
       {full && (
         <>
-          <Img src={cover} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+          <Img src={cover} style={panStyle(coverPan ? clamp(phase.local / phase.window) : null)} />
           <AbsoluteFill style={{ background: "radial-gradient(ellipse at center, rgba(0,0,0,0.25), rgba(0,0,0,0.6))" }} />
         </>
       )}

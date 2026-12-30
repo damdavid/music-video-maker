@@ -292,7 +292,7 @@ export const MusicVideo = ({ analysis, lyrics, plan: planProp, storyboard, meta,
           />
         );
       })}
-      {(titleOpen > 0 || titleClose > 0) && <TitleCard meta={meta} t={t} duration={durationInFrames / fps} palette={palette} fontFamily={fontFamily} cover={pictures?.cover?.src ?? null} coverLayout={settings.title_cover_layout} handwritten={riso} openFor={titleOpen} closeFor={titleClose} />}
+      {(titleOpen > 0 || titleClose > 0) && <TitleCard meta={meta} t={t} duration={durationInFrames / fps} palette={palette} fontFamily={fontFamily} cover={pictures?.cover?.src ?? null} coverLayout={settings.title_cover_layout} coverPan={settings.title_cover_pan} handwritten={riso} openFor={titleOpen} closeFor={titleClose} />}
       {audioSrc && <Audio src={audioSrc} />}
     </AbsoluteFill>
   );
