@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { PRESET_PARAMS } from "video/src/presets/params";
 import { defaultExpression } from "video/src/scenes/face";
-import type { PaletteOverride, Scene, SceneCharacter, SceneObject, Section, SectionEdit, Shot, StylePlan, StyleSection } from "../../shared/types";
+import type { Outfit, PaletteOverride, Scene, SceneCharacter, SceneObject, Section, SectionEdit, Shot, StylePlan, StyleSection } from "../../shared/types";
 import { errorMessage, regenerateSection } from "./api";
 import { type Board, directionMoved, type EScene } from "./board";
 import { useAlive } from "./jobs";
@@ -11,7 +11,7 @@ import { moveStart, removeSection, renameSection, splitSection } from "./section
 import { Select } from "./Select";
 import { Tabs } from "./Tabs";
 import { fmtRange } from "./time";
-import { ACCESSORIES, ACTIONS, CAMERA_MOTIONS, CONTACTS, EXPRESSIONS, GRADES, HATS, HELD, ILLUSTRATIONS, LIGHTINGS, LYRIC_ANIMATIONS, MANNERS, MAX_SHOTS, OUTFITS, PLACEMENTS, PROP_KINDS, SETTINGS, SHOT_ANGLES, SHOT_MOVES, SHOT_SIZES, TIMES, TRANSITIONS, VISUAL_PRESETS, WEATHERS, words } from "./vocab";
+import { ACCESSORIES, ACTIONS, CAMERA_MOTIONS, CONTACTS, CROWD_ACTIONS, CROWD_ATTENTION, CROWD_COLORS, EXPRESSIONS, GRADES, HATS, HELD, ILLUSTRATIONS, LIGHTINGS, LYRIC_ANIMATIONS, MANNERS, MAX_SHOTS, OUTFITS, PLACEMENTS, PROP_KINDS, SETTINGS, SHOT_ANGLES, SHOT_MOVES, SHOT_SIZES, TIMES, TRANSITIONS, VISUAL_PRESETS, WEATHERS, words } from "./vocab";
 
 type Tab = "place" | "people" | "shots" | "look" | "timing";
 type Props = {
@@ -90,6 +90,7 @@ function PlaceTab({ index: i, board, filmed, direction, s }: SceneProps) {
         {filmed && <label>Lighting <Select value={s.lighting ?? "auto"} options={["auto", ...LIGHTINGS] as const} onChange={(v) => set({ lighting: v === "auto" ? null : v })} /></label>}
         <label title="Leave empty to add people in energetic sections; 0 for none">People behind <input type="number" placeholder="auto" min={0} max={8} value={s.crowd ?? ""} onChange={(e) => set({ crowd: e.target.value === "" ? null : Math.min(8, Math.max(0, Math.round(Number(e.target.value)) || 0)) })} /></label>
       </div>
+      {filmed && s.crowd !== 0 && <CrowdFields s={s} set={set} />}
       <span className="field-label">In the scene</span>
       <div className="row tight">
         {PROP_KINDS.map((k) => (
@@ -112,6 +113,32 @@ function PlaceTab({ index: i, board, filmed, direction, s }: SceneProps) {
         />
       )}
     </>
+  );
+}
+
+const CROWD_DOES: Record<string, string> = { auto: "follow the music", idle: "stand" };
+const CROWD_LOOKS = { auto: "nowhere in particular", lead: "watch the lead", camera: "face the camera", own: "mind their own business" };
+
+/** Who the people behind are: what they wear, do and look at. Only the realistic renderer dresses and directs them. */
+function CrowdFields({ s, set }: { s: EScene; set: (patch: Partial<EScene>) => void }) {
+  const worn: Outfit[] = s.crowd_outfits ?? [];
+  return (
+    <div role="group" aria-label="The people behind">
+      <span className="field-label">The people behind wear</span>
+      <div className="row tight">
+        {OUTFITS.map((o) => (
+          <label key={o}>
+            <input type="checkbox" checked={worn.includes(o)} onChange={(e) => set({ crowd_outfits: (e.target.checked ? [...worn, o] : worn.filter((w) => w !== o)) as Scene["crowd_outfits"] })} /> {o}
+          </label>
+        ))}
+      </div>
+      <p className="hint">{worn.length === 0 ? "Nothing ticked: everyday clothes." : worn.length === 1 ? "Everyone wears this. Tick more for a mix." : "A mix of these."}{s.crowd == null && " With the number left on auto, people only appear in energetic sections."}</p>
+      <div className="fields">
+        <label>Their colours <Select value={s.crowd_colors ?? "auto"} options={["auto", ...CROWD_COLORS] as const} onChange={(v) => set({ crowd_colors: v === "auto" ? null : v })} /></label>
+        <label>They <Select value={s.crowd_action ?? "auto"} options={["auto", ...CROWD_ACTIONS] as const} label={(v) => CROWD_DOES[v] ?? words(v)} onChange={(v) => set({ crowd_action: v === "auto" ? null : v })} /></label>
+        <label>Attention <Select value={s.crowd_attention ?? "auto"} options={["auto", ...CROWD_ATTENTION] as const} label={(v) => CROWD_LOOKS[v]} onChange={(v) => set({ crowd_attention: v === "auto" ? null : v })} /></label>
+      </div>
+    </div>
   );
 }
 

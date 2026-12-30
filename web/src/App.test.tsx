@@ -274,3 +274,17 @@ test("a failed save is said out loud", async () => {
   await settle(1000);
   expect(host.textContent).toContain("Couldn't save: 500: disk full");
 });
+
+test("the people behind can be dressed and directed, and the choices are saved with the scene", async () => {
+  await click("Night Drive");
+  await change(field("People behind"), "4");
+  await act(async () => (field("robe") as unknown as HTMLInputElement).click());
+  await act(async () => (field("armor") as unknown as HTMLInputElement).click());
+  await change(field("Their colours"), "earthy");
+  await change(document.querySelectorAll<HTMLSelectElement>('[role="group"][aria-label="The people behind"] select')[1], "cross_arms");
+  await change(field("Attention"), "lead");
+  await settle(1000);
+  expect((saved("storyboard").at(-1)!.body as typeof board).scenes[0]).toMatchObject({ crowd: 4, crowd_outfits: ["robe", "armor"], crowd_colors: "earthy", crowd_action: "cross_arms", crowd_attention: "lead" });
+  await change(field("People behind"), "0");
+  expect(host.textContent).not.toContain("The people behind wear");
+});

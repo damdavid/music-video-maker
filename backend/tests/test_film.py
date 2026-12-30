@@ -1,6 +1,7 @@
 """The realistic renderer: planning for it, its endpoints, and the bpy-free logic it is built on."""
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -20,7 +21,7 @@ from tests.test_style_plan import PROJECT, FakeClient, _analysis
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "blender"))
-from mvm import clips, filmplan, grip, mocap  # noqa: E402
+from mvm import clips, filmplan, grip, mocap, perform  # noqa: E402
 
 FILMED = PROJECT.model_copy(update={"settings": Settings(renderer="blender")})
 DAY_ROAD = next(p["id"] for p in locations.LOCATIONS if p["setting"] == "road" and p["time"] == "day")
@@ -85,6 +86,44 @@ def test_time_and_weather_are_kept_to_what_the_place_can_show(place, asked, got)
     draft = _film([_scene(i, place, time_of_day=asked[0], weather=asked[1]) for i in range(3)])
     scene = generate_storyboard(FILMED, _analysis(), None, None, client=FakeClient(draft)).scenes[0]
     assert (scene.time_of_day, scene.weather) == got and scene.location == (place if place in locations.BY_ID else None)
+
+
+def test_the_people_behind_are_dressed_and_directed_with_known_words_only():
+    scenes = [
+        _scene(0, DAY_ROAD, crowd=5, crowd_outfits=["Robe", "toga", "armor"], crowd_colors="earthy", crowd_action="Cross Arms", crowd_attention="lead"),
+        _scene(1, NIGHT_CITY, crowd_colors="plaid", crowd_action="hug", crowd_attention="moon"),
+        _scene(2, DAY_ROAD),
+    ]
+    first, second, third = generate_storyboard(FILMED, _analysis(), None, None, client=FakeClient(_film(scenes))).scenes
+    assert (first.crowd_outfits, first.crowd_colors, first.crowd_action, first.crowd_attention) == (["robe", "armor"], "earthy", "cross_arms", "lead")
+    for s in (second, third):  # left to the renderer
+        assert (s.crowd_outfits, s.crowd_colors, s.crowd_action, s.crowd_attention) == ([], None, None, None)
+
+
+def test_the_renderer_knows_every_choice_for_the_people_behind():
+    from app.models import CrowdAction, CrowdColors
+
+    source = (ROOT / "blender" / "mvm" / "film.py").read_text()
+    block = source.split("CROWD_COLORS = {")[1].split("\n}")[0]
+    assert set(re.findall(r'^    "(\w+)":', block, re.M)) == set(get_args(CrowdColors))
+    # Each is either recorded, directed by gesture, or plain standing.
+    gestures = (ROOT / "blender" / "mvm" / "direct.py").read_text()
+    assert all(a in clips.TAKES or f'"{a}"' in gestures for a in get_args(CrowdAction))
+
+
+def test_someone_sitting_on_the_ground_touches_it_with_their_feet_where_they_were():
+    H = 1.75
+    names = ["Hips", "LeftUpLeg", "LeftLeg", "LeftFoot", "RightUpLeg", "RightLeg", "RightFoot"]
+    # Knees up in front, hips floating a hand's breadth too high.
+    leg = lambda x: [[x, 0, 0.21], [x, -0.3, 0.5], [x, -0.65, 0.1]]
+    head = np.array([[0, 0, 0.21], *leg(0.1), *leg(-0.1)])
+    sk = perform.Skeleton(names, [-1, 0, 1, 2, 0, 4, 5], head, head + np.array([0, 0, 0.1]))
+    p = perform.Performance(np.tile(np.eye(3), (60, 7, 1, 1)), np.tile(head[0], (60, 1)))
+    feet = [sk.index("LeftFoot"), sk.index("RightFoot")]
+    before = p.joints(sk)[:, feet, 2]
+    perform.sit_down(p, sk, H)
+    assert abs(np.median(p.hips[:, 2]) - perform.SEAT_UNDER * H) < 0.01
+    assert np.abs(p.joints(sk)[:, feet, 2] - before).max() < 0.01
 
 
 def test_redoing_a_filmed_scene_keeps_it_filmed():

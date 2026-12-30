@@ -36,6 +36,10 @@ Gender = Literal["male", "female"]
 Outfit = Literal["tee", "coat", "dress", "hoodie", "jacket", "suit", "overalls", "robe", "armor"]
 Hat = Literal["cowboy", "beanie", "cap", "top_hat", "beret", "sun_hat", "helmet"]
 Accessory = Literal["glasses", "sunglasses", "scarf", "headphones", "backpack"]
+# What the people behind are doing, the colours they wear, and where they look (realistic renderer).
+CrowdAction = Literal["idle", "walk", "run", "sit", "dance", "cheer", "jump", "wave", "cross_arms", "point", "look_up", "slump"]
+CrowdColors = Literal["muted", "earthy", "dark", "pale", "warm", "cool", "bright"]
+CrowdAttention = Literal["lead", "camera", "own"]
 # A colour treatment for a section's whole picture; "none" leaves it as drawn.
 Grade = Literal["none", "warm", "cool", "faded", "noir", "vivid", "dream"]
 # How far on in life a character is; shapes the body, face and skin of the realistic renderer's people.
@@ -355,6 +359,12 @@ class SceneDraft(BaseModel):
     characters: list[SceneCharacter] = Field(default_factory=list, max_length=3)
     # Background figures. None lets the renderer decide from the section's energy and the action (0 means none, on purpose).
     crowd: int | None = Field(default=None, ge=0, le=8, description="Background figures")
+    # For the realistic renderer. No outfits: a mix of everyday clothes; several: a mix of those. None elsewhere: the renderer decides
+    # (muted colours, following the music, nobody in particular to look at).
+    crowd_outfits: list[Outfit] = Field(default_factory=list, max_length=9)
+    crowd_colors: CrowdColors | None = None
+    crowd_action: CrowdAction | None = None
+    crowd_attention: CrowdAttention | None = None
     props: list[Prop] = Field(default_factory=list, max_length=4)
     objects: list[SceneObject] = Field(default_factory=list, max_length=3)
     # Concrete things from the creator's direction that must be clearly visible in the backdrop (a river, a lighthouse).

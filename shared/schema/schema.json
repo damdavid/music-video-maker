@@ -1426,6 +1426,89 @@
           "description": "Background figures",
           "title": "Crowd"
         },
+        "crowd_outfits": {
+          "items": {
+            "enum": [
+              "tee",
+              "coat",
+              "dress",
+              "hoodie",
+              "jacket",
+              "suit",
+              "overalls",
+              "robe",
+              "armor"
+            ],
+            "type": "string"
+          },
+          "maxItems": 9,
+          "title": "Crowd Outfits",
+          "type": "array"
+        },
+        "crowd_colors": {
+          "anyOf": [
+            {
+              "enum": [
+                "muted",
+                "earthy",
+                "dark",
+                "pale",
+                "warm",
+                "cool",
+                "bright"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Crowd Colors"
+        },
+        "crowd_action": {
+          "anyOf": [
+            {
+              "enum": [
+                "idle",
+                "walk",
+                "run",
+                "sit",
+                "dance",
+                "cheer",
+                "jump",
+                "wave",
+                "cross_arms",
+                "point",
+                "look_up",
+                "slump"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Crowd Action"
+        },
+        "crowd_attention": {
+          "anyOf": [
+            {
+              "enum": [
+                "lead",
+                "camera",
+                "own"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Crowd Attention"
+        },
         "props": {
           "items": {
             "enum": [

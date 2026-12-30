@@ -70,6 +70,10 @@ def between(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return np.eye(3) + k + k @ k / max(1.0 + c, 1e-6)
 
 
+# From the hip joint down to what someone sits on, in heights.
+SEAT_UNDER = 0.055
+
+
 def turn_z(rad) -> np.ndarray:
     c, s = np.cos(rad), np.sin(rad)
     o, i = np.zeros_like(c), np.ones_like(c)
@@ -209,6 +213,23 @@ def grounded(p: Performance, sk: Skeleton, airborne: bool = False) -> Performanc
     hips = p.hips.copy()
     hips[:, 2] -= low
     return Performance(p.turn, hips)
+
+
+def sit_down(p: Performance, sk: Skeleton, H: float) -> None:
+    """Lowers someone sitting on the ground until they touch it, the legs folding up a little so the feet stay where they are."""
+    drop = max(0.0, float(np.median(p.hips[:, 2])) - SEAT_UNDER * H)
+    joints = p.joints(sk)
+    for side in ("Left", "Right"):
+        hip, foot = joints[:, sk.index(f"{side}UpLeg")], joints[:, sk.index(f"{side}Foot")]
+        leg = foot - hip
+        far = np.linalg.norm(leg, axis=1)
+        flat = np.stack([leg[:, 0], leg[:, 1], 0 * far], 1)
+        side_axis = np.cross(_unit(flat), np.array([0.0, 0.0, 1.0]))
+        lift = np.arcsin(np.clip((leg[:, 2] + drop) / far, -1, 1)) - np.arcsin(np.clip(leg[:, 2] / far, -1, 1))
+        for name in ("UpLeg", "Leg"):
+            i = sk.index(f"{side}{name}")
+            p.turn[:, i] = about(side_axis, lift) @ p.turn[:, i]
+    p.hips[:, 2] -= drop
 
 
 def _spread(p: Performance) -> np.ndarray:
