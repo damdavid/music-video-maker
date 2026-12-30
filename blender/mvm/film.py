@@ -469,7 +469,7 @@ class Film:
         for k in range(len(self.f)):
             if k in cuts:
                 rows.append(k - 1)
-                at.append(self.f[k] - 0.001)
+                at.append(self.f[k] - 0.02)  # Blender merges keys less than 0.01 of a frame apart
             rows.append(k)
             at.append(float(self.f[k]))
         curves = _Curves(target)

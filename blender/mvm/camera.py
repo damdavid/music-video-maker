@@ -72,7 +72,7 @@ class CameraRig:
         if cut and self.last_vals:
             # Hold the old view until just before the cut, so motion blur doesn't smear across it.
             self._set(self.last_vals)
-            self._key(frame - 0.001)
+            self._key(frame - 0.02)  # Blender merges keys less than 0.01 of a frame apart
         self._set(vals)
         self._key(frame)
         self.last_shot, self.last_vals = idx, vals
