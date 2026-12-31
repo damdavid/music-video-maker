@@ -6,7 +6,7 @@ import bmesh
 import bpy
 from mathutils import Vector
 
-from . import materials
+from . import headwear, materials
 from .body import FORE_ARM, SHOULDER_X, SHOULDER_Z, TORSO_LEN, UPPER_ARM
 
 # Made of cloth on a lifelike figure (see human.py); the simple figure keeps its plain colours.
@@ -75,7 +75,18 @@ def _torus(ratio: float):
     return build
 
 
-SHAPES = {"cyl": _cylinder, "cone": _cone, "frustum": _frustum, "cube": _cube, "sphere": _sphere, "dome": _dome}
+def _shaped(make):
+    def build(bm):
+        points, faces = make()
+        verts = [bm.verts.new(p) for p in points]
+        for f in faces:
+            bm.faces.new([verts[i] for i in f])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+
+    return build
+
+
+SHAPES = {"cyl": _cylinder, "cone": _cone, "frustum": _frustum, "cube": _cube, "sphere": _sphere, "dome": _dome, "capcrown": _shaped(headwear.crown), "cappeak": _shaped(headwear.peak), "capstrap": _shaped(headwear.strap)}
 
 
 def part(name: str, parent, shape: str, loc, scale, mat, rot=(0.0, 0.0, 0.0)):
@@ -106,9 +117,24 @@ def between(name: str, parent, a, b, radius: float, mat, shape: str = "cyl"):
     return obj
 
 
+def thread(name: str, parent, points, radius: float, mat):
+    """A thin line through the points: a seam, a row of stitches or a wire."""
+    curve = bpy.data.curves.new(name, "CURVE")
+    curve.dimensions, curve.bevel_depth, curve.bevel_resolution, curve.use_fill_caps = "3D", radius, 2, True
+    line = curve.splines.new("POLY")
+    line.points.add(len(points) - 1)
+    line.points.foreach_set("co", [x for p in points for x in (*p, 1.0)])
+    line.use_smooth = True
+    curve.materials.append(mat)
+    obj = bpy.data.objects.new(name, curve)
+    bpy.context.scene.collection.objects.link(obj)
+    obj.parent = parent
+    return obj
+
+
 def _mat(fig, name: str, color: str, rough: float = 0.6, metal: float = 0.0):
-    if getattr(fig, "real", False) and name in CLOTHS and (getattr(fig, "hat", None) == "beanie" or not name.startswith("hat")):
-        return materials.cloth(f"{fig.name}-{name}", color, 0.9)
+    if getattr(fig, "real", False) and name in CLOTHS and (getattr(fig, "hat", None) in ("beanie", "cap") or not name.startswith("hat")):
+        return materials.cloth(f"{fig.name}-{name}", color, 0.9, folds=0.12 if getattr(fig, "hat", None) == "cap" and name.startswith("hat") else 1.0)  # a cap is stiff
     return materials.principled(f"{fig.name}-{name}", color, rough, metal)
 
 
@@ -137,9 +163,18 @@ def add_hat(fig, hat: str, colors: dict) -> None:
         part(f"{n}-cuff", head, "cyl", (0, 0.004 * H, 0.1 * H), (0.058 * H, 0.073 * H, 0.02 * H), band)
         part(f"{n}-pom", head, "sphere", (0, 0.004 * H, 0.158 * H), (0.016 * H,) * 3, _mat(fig, "hatpom", _shade(colors["accent"], 40), 0.9))
     elif hat == "cap":
-        part(f"{n}-dome", head, "sphere", (0, 0.004 * H, 0.098 * H), (0.055 * H, 0.07 * H, 0.052 * H), main)
-        part(f"{n}-visor", head, "sphere", (0, -0.078 * H, 0.1 * H), (0.048 * H, 0.05 * H, 0.0045 * H), band, (math.radians(10), 0, 0))
-        part(f"{n}-button", head, "sphere", (0, 0.004 * H, 0.15 * H), (0.007 * H,) * 3, band)
+        # A baseball cap: six panels with a button on top, a curved peak with rows of stitching, and a strap at the back.
+        for shape, mat in (("capcrown", main), ("cappeak", band), ("capstrap", band)):
+            part(f"{n}-{shape}", head, shape, (0, 0, 0), (H, H, H), mat)
+        sewn = _mat(fig, "hatsewn", _shade(colors["accent"], -28), 0.9)
+        for line in headwear.seams():
+            thread(f"{n}-seam", head, line * H, 0.0005 * H, sewn)
+        for line in headwear.stitches():
+            thread(f"{n}-stitch", head, line * H, 0.00028 * H, sewn)
+        for x, y, z in headwear.eyelets():
+            out = Vector((x / headwear.RX**2, (y - headwear.MID) / headwear.RY**2, (z - 0.095) / 0.061**2))
+            torus(f"{n}-eyelet", head, (x * H, y * H, z * H), 0.0019 * H, 0.0006 * H, sewn, out.to_track_quat("Z", "Y").to_euler())
+        part(f"{n}-button", head, "sphere", (0, headwear.MID * H, headwear.TOP * H), (0.0062 * H, 0.0062 * H, 0.003 * H), band)
     elif hat == "top_hat":
         part(f"{n}-brim", head, "cyl", (0, 0.0, 0.108 * H), (0.082 * H, 0.094 * H, 0.005 * H), main)
         part(f"{n}-crown", head, "cyl", (0, 0.004 * H, 0.16 * H), (0.054 * H, 0.068 * H, 0.1 * H), main)
@@ -159,6 +194,13 @@ def add_hat(fig, hat: str, colors: dict) -> None:
         for k in range(7):
             u = k / 6
             part(f"{n}-plume", head, "sphere", (0, (-0.03 + 0.1 * u) * H, (0.168 + 0.03 * math.sin(math.pi * u)) * H), (0.008 * H, 0.018 * H, (0.02 + 0.016 * math.sin(math.pi * u)) * H), plume)
+    elif hat == "BoM-headband":
+        part(f"{n}-band", head, "cyl", (0, 0.004 * H, 0.106 * H), (0.056 * H, 0.071 * H, 0.013 * H), main)
+    elif hat == "BoM-headscarf":
+        cloth = _mat(fig, "hatscarf", "#e6dcc6", 0.9)
+        part(f"{n}-dome", head, "dome", (0, 0.004 * H, 0.1 * H), (0.056 * H, 0.071 * H, 0.054 * H), cloth)
+        part(f"{n}-cord", head, "cyl", (0, 0.004 * H, 0.104 * H), (0.058 * H, 0.073 * H, 0.01 * H), main)
+        part(f"{n}-fall", head, "sphere", (0, 0.045 * H, 0.05 * H), (0.058 * H, 0.034 * H, 0.085 * H), cloth)
     elif hat == "sun_hat":
         part(f"{n}-brim", head, "cyl", (0, 0.0, 0.106 * H), (0.17 * H, 0.17 * H, 0.004 * H), _mat(fig, "hatbrim", _shade(colors["accent"], 25), 0.8))
         part(f"{n}-crown", head, "sphere", (0, 0.004 * H, 0.112 * H), (0.058 * H, 0.074 * H, 0.05 * H), main)
@@ -180,15 +222,14 @@ def add_accessories(fig, accessories: list[str], colors: dict) -> None:
     ear_x = fit[2] * H if fit else 0.05 * H
 
     def frame(half: float, thick: float) -> None:
-        """What holds a pair of lenses: the bridge, and an arm to each ear that clears the temple."""
+        """What holds a pair of lenses: the bridge, and an arm to each ear."""
+        arm = [(0.0465 * H, 0.0, 0.092 * H)]
+        if fit:  # round the corner, along the temple, over the top of the ear and down behind it
+            corner = (max(fit[1] * H + 0.0018 * H, eye_x + half), front + 0.006 * H, eye_z)
+            over = fig.temple(corner, thick)
+            arm = [corner, (max(corner[0], ear_x - 0.004 * H), 0.0, 0.092 * H)] if over is None else over
         for sx in (-1, 1):
-            hinge = (sx * (eye_x + half), front, eye_z)
-            if fit:
-                side = max(fit[1] * H + 0.0018 * H, eye_x + half)
-                corner = (sx * side, front + 0.006 * H, eye_z)
-                between(f"{n}-corner", head, hinge, corner, thick, ink)
-                hinge = corner
-            between(f"{n}-arm", head, hinge, (sx * (max(side, ear_x - 0.004 * H) if fit else 0.0465 * H), 0.0, 0.092 * H), thick, ink)
+            thread(f"{n}-arm", head, [(sx * (eye_x + half), front, eye_z), *((sx * x, y, z) for x, y, z in arm)], thick, ink)
         between(f"{n}-bridge", head, (-eye_x + half, front, eye_z), (eye_x - half, front, eye_z), thick, ink)
 
     for a in accessories:
@@ -196,6 +237,11 @@ def add_accessories(fig, accessories: list[str], colors: dict) -> None:
             for sx in (-1, 1):
                 torus(f"{n}-lens", head, (sx * eye_x, front, eye_z), 0.0105 * H, 0.0013 * H, ink, (math.radians(90), 0, 0))
             frame(0.0105 * H, 0.0011 * H)
+        elif a == "rectangular_glasses":
+            for sx in (-1, 1):
+                rim = [(sx * eye_x + x * H, front, eye_z - 0.0006 * H + z * H) for x, z in headwear.rectangle(0.0128, 0.0083, 0.0024)]
+                thread(f"{n}-lens", head, rim, 0.0014 * H, ink)
+            frame(0.0128 * H, 0.0012 * H)
         elif a == "sunglasses":
             glass = materials.principled(f"{fig.name}-shade", "#101018", 0.12, 0.2)
             for sx in (-1, 1):

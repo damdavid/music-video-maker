@@ -1143,7 +1143,14 @@
             "sporty",
             "overalls",
             "robe",
-            "armor"
+            "armor",
+            "BoM-robe",
+            "BoM-open-robe",
+            "BoM-striped-robe",
+            "BoM-vest",
+            "BoM-tunic",
+            "BoM-jerkin",
+            "BoM-tabard"
           ],
           "title": "Outfit",
           "type": "string"
@@ -1158,7 +1165,9 @@
                 "top_hat",
                 "beret",
                 "sun_hat",
-                "helmet"
+                "helmet",
+                "BoM-headscarf",
+                "BoM-headband"
               ],
               "type": "string"
             },
@@ -1173,6 +1182,7 @@
           "items": {
             "enum": [
               "glasses",
+              "rectangular_glasses",
               "sunglasses",
               "scarf",
               "headphones",
@@ -1714,11 +1724,18 @@
               "sporty",
               "overalls",
               "robe",
-              "armor"
+              "armor",
+              "BoM-robe",
+              "BoM-open-robe",
+              "BoM-striped-robe",
+              "BoM-vest",
+              "BoM-tunic",
+              "BoM-jerkin",
+              "BoM-tabard"
             ],
             "type": "string"
           },
-          "maxItems": 12,
+          "maxItems": 24,
           "title": "Crowd Outfits",
           "type": "array"
         },
@@ -2168,7 +2185,14 @@
                 "sporty",
                 "overalls",
                 "robe",
-                "armor"
+                "armor",
+                "BoM-robe",
+                "BoM-open-robe",
+                "BoM-striped-robe",
+                "BoM-vest",
+                "BoM-tunic",
+                "BoM-jerkin",
+                "BoM-tabard"
               ],
               "type": "string"
             },
@@ -2189,7 +2213,9 @@
                 "top_hat",
                 "beret",
                 "sun_hat",
-                "helmet"
+                "helmet",
+                "BoM-headscarf",
+                "BoM-headband"
               ],
               "type": "string"
             },
@@ -2210,6 +2236,7 @@
               "items": {
                 "enum": [
                   "glasses",
+                  "rectangular_glasses",
                   "sunglasses",
                   "scarf",
                   "headphones",

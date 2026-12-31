@@ -10,9 +10,9 @@ import type { SceneColors } from "./sky";
 
 const COLORS = { body: "#d9a37e", hair: "#2b1d14", top: "#c0392b", bottom: "#1f2a44", accent: "#f1c40f" };
 const ctx = { t: 1, beat: 2.25, beatLen: 0.5, energy: 0.6, seed: 3, variant: 0 };
-const HATS: Hat[] = ["cowboy", "beanie", "cap", "top_hat", "beret", "sun_hat", "helmet"];
-const ACCESSORIES: Accessory[] = ["glasses", "sunglasses", "scarf", "headphones", "backpack"];
-const OUTFITS: Outfit[] = ["tee", "coat", "dress", "hoodie", "jacket", "suit", "overalls", "robe", "armor"];
+const HATS: Hat[] = ["cowboy", "beanie", "cap", "top_hat", "beret", "sun_hat", "helmet", "BoM-headscarf", "BoM-headband"];
+const ACCESSORIES: Accessory[] = ["glasses", "rectangular_glasses", "sunglasses", "scarf", "headphones", "backpack"];
+const OUTFITS: Outfit[] = ["tee", "coat", "dress", "hoodie", "jacket", "suit", "overalls", "robe", "armor", "BoM-robe", "BoM-open-robe", "BoM-striped-robe", "BoM-vest", "BoM-tunic", "BoM-jerkin", "BoM-tabard"];
 const HELD: HeldKind[] = ["umbrella", "suitcase", "microphone", "flowers", "lantern", "book", "guitar", "phone", "flag", "balloon", "cup", "sword", "shield"];
 
 const draw = (over: Partial<Parameters<typeof Figure>[0]> = {}) =>
@@ -41,6 +41,7 @@ describe("wearables", () => {
     const plain = draw();
     for (const a of ACCESSORIES) expect(clean(draw({ accessories: [a] }))).not.toBe(plain);
     for (const outfit of OUTFITS) clean(draw({ outfit }));
+    expect(new Set(OUTFITS.map((outfit) => draw({ outfit }))).size).toBe(OUTFITS.length);
     expect(draw({ outfit: "suit" })).not.toBe(draw({ outfit: "tee" }));
     expect(draw({ outfit: "overalls" })).not.toBe(draw({ outfit: "tee" }));
   });

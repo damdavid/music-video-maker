@@ -9,6 +9,17 @@ const f = (n: number) => n.toFixed(4);
 /** Outfits whose sleeves cover the arms. */
 export const LONG_SLEEVED: readonly Outfit[] = ["shirt", "skirt", "coat", "hoodie", "jacket", "suit", "robe"];
 
+/** The "BoM-" outfits as the drawn figure wears them: how far each garment falls below the hip, and which colour the sleeves take. */
+export const ANCIENT: Partial<Record<Outfit, { outer: number; inner: number; sleeve: "top" | "bottom"; to: number; open?: boolean; stripes?: boolean }>> = {
+  "BoM-robe": { outer: 0.43, inner: 0, sleeve: "top", to: 1, stripes: true },
+  "BoM-open-robe": { outer: 0.37, inner: 0.43, sleeve: "top", to: 1, open: true },
+  "BoM-striped-robe": { outer: 0.39, inner: 0.43, sleeve: "bottom", to: 2, open: true, stripes: true },
+  "BoM-vest": { outer: 0.27, inner: 0.3, sleeve: "bottom", to: 0.6, open: true },
+  "BoM-tunic": { outer: 0.18, inner: 0, sleeve: "top", to: 0.45 },
+  "BoM-jerkin": { outer: 0.2, inner: 0, sleeve: "bottom", to: 0.6 },
+  "BoM-tabard": { outer: 0.36, inner: 0.43, sleeve: "bottom", to: 2 },
+};
+
 type HatProps = { hat: Hat; colors: CharacterColors; ink: string; flat: boolean; r: number };
 
 /**
@@ -80,6 +91,18 @@ export const HatShape = ({ hat, colors, ink, flat, r }: HatProps) => {
         </g>
       );
     }
+    case "BoM-headband":
+      return <path {...edge} d="M -1.06 -0.62 Q 0 -0.42 1.08 -0.66 L 1.1 -0.4 Q 0 -0.16 -1.08 -0.36 Z" fill={main} />;
+    case "BoM-headscarf": {
+      const cloth = flat ? main : "#e8dfca";
+      return (
+        <g {...edge}>
+          <path d="M 0.86 -0.62 C 0.7 -1.62 -0.95 -1.7 -1.2 -0.5 C -1.35 0.5 -1.6 1.5 -1.95 2.2 Q -1.0 2.6 -0.2 2.0 C -0.45 1.2 -0.5 0.4 -0.3 -0.3 Q 0.3 -0.5 0.98 -0.42 Z" fill={cloth} />
+          {!flat && <path d="M -0.95 0.2 Q -1.05 1.3 -1.4 2.1 M -0.65 0.3 Q -0.7 1.3 -0.8 2.1" stroke={shade(cloth, -22)} strokeWidth={0.05} fill="none" />}
+          <path d="M -1.16 -0.78 Q 0 -0.62 0.96 -0.86 L 1.0 -0.62 Q 0 -0.38 -1.2 -0.54 Z" fill={main} />
+        </g>
+      );
+    }
     case "sun_hat":
       return (
         <g {...edge}>
@@ -117,6 +140,14 @@ export const HeadGear = ({ accessories, colors, ink, flat, r, frontal, faceCx }:
           ))}
           <path d={`M ${eyes[0] + 0.2} -0.02 Q ${(eyes[0] + eyes[1]) / 2} -0.1 ${eyes[1] - 0.2} -0.02`} {...line} />
           <path d={`M ${eyes[0] - 0.2} -0.02 L -0.72 0.04`} {...line} />
+        </g>
+      )}
+      {accessories.includes("rectangular_glasses") && (
+        <g>
+          {eyes.map((x, i) => (
+            <rect key={i} x={x - 0.23} y={-0.15} width={0.46} height={0.3} rx={0.05} {...line} />
+          ))}
+          <path d={`M ${eyes[0] + 0.23} -0.03 L ${eyes[1] - 0.23} -0.03 M ${eyes[0] - 0.23} -0.03 L -0.72 0.04`} {...line} />
         </g>
       )}
       {accessories.includes("sunglasses") && (
@@ -170,7 +201,7 @@ type DetailProps = { outfit: Outfit; j: Joints; colors: CharacterColors; ink: st
 
 /** What sets the newer outfits apart, drawn over the plain torso: lapels and a tie, a zip and collar, a bib and straps. */
 export const OutfitDetail = ({ outfit, j, colors, ink, flat, torso, id }: DetailProps) => {
-  if (flat || (outfit !== "jacket" && outfit !== "suit" && outfit !== "overalls" && outfit !== "robe" && outfit !== "armor")) return null;
+  if (flat || (outfit !== "jacket" && outfit !== "suit" && outfit !== "overalls" && outfit !== "robe" && outfit !== "armor" && !ANCIENT[outfit])) return null;
   const s = j.shoulder;
   const L = Math.hypot(j.hip.x - s.x, j.hip.y - s.y) || 1;
   const a = { x: (j.hip.x - s.x) / L, y: (j.hip.y - s.y) / L };
@@ -178,7 +209,20 @@ export const OutfitDetail = ({ outfit, j, colors, ink, flat, torso, id }: Detail
   const at = (u: number, v: number) => `${f(s.x + a.x * u * L + n.x * v)} ${f(s.y + a.y * u * L + n.y * v)}`;
   const top = colors.top;
   const dark = shade(top, -22);
+  const ancient = ANCIENT[outfit];
   const detail = (() => {
+  if (ancient) {
+    const under = colors.bottom;
+    const front = ancient.open ? 0.012 : 0;
+    return (
+      <g strokeLinecap="round" strokeLinejoin="round">
+        {ancient.stripes && [-0.085, -0.055, -0.025, 0.005].map((v) => <path key={v} d={`M ${at(0, v)} L ${at(1, v)}`} fill="none" stroke={ancient.open ? under : dark} strokeWidth={ancient.open ? 0.012 : 0.004} />)}
+        {ancient.open && <path d={`M ${at(0, front)} L ${at(1, front + 0.012)} L ${at(1, 0.13)} L ${at(0, 0.13)} Z`} fill={under} stroke={shade(under, -26)} strokeWidth={0.005} />}
+        {!ancient.open && <path d={`M ${at(0, 0.05)} L ${at(outfit === "BoM-jerkin" ? 0.3 : 0.14, 0.03)} L ${at(0, -0.02)} Z`} fill={outfit === "BoM-robe" || outfit === "BoM-tunic" ? colors.body : under} stroke={outfit === "BoM-tabard" ? colors.accent : dark} strokeWidth={0.006} />}
+        <path d={`M ${at(0.74, ancient.open ? front : -0.13)} L ${at(0.74, 0.13)} L ${at(outfit === "BoM-robe" || outfit === "BoM-vest" ? 0.8 : 0.87, 0.13)} L ${at(outfit === "BoM-robe" || outfit === "BoM-vest" ? 0.8 : 0.87, ancient.open ? front : -0.13)} Z`} fill={outfit === "BoM-jerkin" ? "#5a3a22" : outfit === "BoM-tabard" ? dark : colors.accent} stroke={shade(colors.accent, -34)} strokeWidth={0.004} />
+      </g>
+    );
+  }
   switch (outfit) {
     case "jacket":
       return (
@@ -243,6 +287,27 @@ export const OutfitDetail = ({ outfit, j, colors, ink, flat, torso, id }: Detail
         </clipPath>
       </defs>
       <g clipPath={`url(#${id})`}>{detail}</g>
+    </g>
+  );
+};
+
+/** What shows on the skirts of the "BoM-" outfits: the robe beneath an open one, its stripes, and a coloured border. */
+export const AncientSkirt = ({ outfit, hip, sway, colors }: { outfit: Outfit; hip: Pt; sway: number; colors: CharacterColors }) => {
+  const look = ANCIENT[outfit];
+  if (!look) return null;
+  const { outer } = look;
+  const half = outer > 0.3 ? 0.2 : outer > 0.22 ? 0.185 : 0.165;
+  // A line down the cloth, from a share of the way across the waist to the same share of the hem.
+  const down = (v: number, to = outer) => `${f(hip.x + sway + v * half)} ${f(hip.y + to + 0.012 * (1 - v * v))}`;
+  const waist = (v: number) => `${f(hip.x + v * 0.05)} ${f(hip.y - 0.03)}`;
+  const border = outfit === "BoM-robe" || outfit === "BoM-jerkin" || outfit === "BoM-striped-robe" ? 0 : outfit === "BoM-vest" || outfit === "BoM-tabard" ? 0.03 : 0.012;
+  const edge = outfit === "BoM-tunic" ? shade(colors.top, -26) : colors.accent;
+  return (
+    <g strokeLinejoin="round">
+      {look.stripes && [-0.75, -0.5, -0.25, 0, 0.75].map((v) => <path key={v} d={`M ${waist(v)} L ${down(v)}`} fill="none" stroke={look.open ? colors.bottom : shade(colors.top, -22)} strokeWidth={look.open ? 0.014 : 0.004} />)}
+      {border > 0 && <path d={`M ${down(-0.97, outer - border / 2)} Q ${f(hip.x + sway)} ${f(hip.y + outer + 0.018 - border / 2)} ${down(0.97, outer - border / 2)}`} fill="none" stroke={edge} strokeWidth={border} />}
+      {look.open && <path d={`M ${waist(0.25)} L ${down(0.12, look.inner)} L ${down(0.6, look.inner)} L ${waist(0.9)} Z`} fill={colors.bottom} stroke={shade(colors.bottom, -26)} strokeWidth={0.005} />}
+      {(outfit === "BoM-robe" || outfit === "BoM-tabard") && <path d={`M ${waist(0.5)} L ${down(0.32, 0.2)}`} fill="none" stroke={outfit === "BoM-robe" ? colors.accent : shade(colors.top, -26)} strokeWidth={0.014} strokeLinecap="round" />}
     </g>
   );
 };

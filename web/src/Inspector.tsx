@@ -201,8 +201,8 @@ function PeopleTab({ index: i, board, filmed, s }: SceneProps) {
               <div className="fields">
                 <label>Outfit <Select value={sc.wear?.outfit ?? "usual"} options={["usual", ...OUTFITS] as const} onChange={(v) => board.setWear(i, ci, { outfit: v === "usual" ? null : v })} /></label>
                 <label>Hat <Select value={sc.wear?.hat ?? "usual"} options={["usual", "none", ...HATS] as const} label={words} onChange={(v) => board.setWear(i, ci, { hat: v === "usual" ? null : v })} /></label>
-                <label>Accessory <Select value={extra == null ? "usual" : (extra[0] ?? "none")} options={["usual", "none", ...ACCESSORIES] as const} onChange={(v) => board.setWear(i, ci, { accessories: v === "usual" ? null : v === "none" ? [] : extra?.[1] && extra[1] !== v ? [v, extra[1]] : [v] })} /></label>
-                {extra?.[0] && <label>And <Select value={extra[1] ?? "none"} options={["none", ...ACCESSORIES.filter((a) => a !== extra[0])] as const} onChange={(v) => board.setWear(i, ci, { accessories: v === "none" ? [extra[0]!] : [extra[0]!, v] })} /></label>}
+                <label>Accessory <Select value={extra == null ? "usual" : (extra[0] ?? "none")} options={["usual", "none", ...ACCESSORIES] as const} label={words} onChange={(v) => board.setWear(i, ci, { accessories: v === "usual" ? null : v === "none" ? [] : extra?.[1] && extra[1] !== v ? [v, extra[1]] : [v] })} /></label>
+                {extra?.[0] && <label>And <Select value={extra[1] ?? "none"} options={["none", ...ACCESSORIES.filter((a) => a !== extra[0])] as const} label={words} onChange={(v) => board.setWear(i, ci, { accessories: v === "none" ? [extra[0]!] : [extra[0]!, v] })} /></label>}
               </div>
             </details>
           </article>

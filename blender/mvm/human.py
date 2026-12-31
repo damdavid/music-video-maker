@@ -3,6 +3,7 @@
 Built only when the realism pack is installed (see assets.py); figure.py's simple figure stands in otherwise. Faces -Y.
 """
 
+import dataclasses
 import random
 import zlib
 from functools import lru_cache
@@ -11,7 +12,7 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
-from . import anatomy, assets, faces, flesh, grip, materials, mhdata, strands, wear
+from . import anatomy, assets, faces, flesh, grip, headwear, materials, mhdata, robes, strands, wear
 
 from .perform import Performance, Skeleton, local
 
@@ -158,9 +159,11 @@ class Human:
         v = relax_hands(shape_body(gender, age, dark, seed, face, weight, muscle, ancestry), base)
         floor, top = v[:BODY_VERTS, 2].min(), v[:BODY_VERTS, 2].max()
         self.scale = height / (top - floor)
-        garment, shoes, plain = OUTFITS[gender][outfit]
-        shoe = _garment("clothes", shoes)
-        sole = shoe.fit(v)[:, 2].min()  # they stand on their shoes
+        draped = robes.is_one(outfit)  # cut to the body, with sandals, instead of taken from the pack
+        garment, shoes, plain = (None, None, True) if draped else OUTFITS[gender][outfit]
+        shoe = _garment("clothes", shoes) if shoes else None
+        sole = shoe.fit(v)[:, 2].min() if shoe else floor - robes.SOLE * (top - floor)  # they stand on their shoes
+        self.sole = sole
         self.place = lambda p: (p - np.array([0.0, 0.0, sole])) * self.scale
         self.verts = v
         self._skeleton(base)
@@ -194,7 +197,11 @@ class Human:
         self.swing = None
         self.meshes: list = []
         clothes = _garment("clothes", garment) if garment else None
-        hidden = set(shoe.hides) | (set(clothes.hides) if clothes else set())
+        hidden = (set(shoe.hides) if shoe else set()) | (set(clothes.hides) if clothes else set())
+        self.tailor = robes.Tailor(self, outfit, colors, seed % 1000) if draped or (hat or "").startswith(robes.PREFIX) else None
+        if draped:
+            hidden |= robes.hidden(self)
+            self.arms_out = max(self.arms_out, min((self.tailor.width(0.42, 0.5) - 0.112) / 0.3, 0.35))  # the hands hang outside the cloth
         if skirted:  # a top from the garment, a skirt cut from the body's own; bare legs show below it
             z = self.place(v)[:, 2] / height
             hidden = {i for i in hidden if z[i] > 0.5 or i in set(shoe.hides.tolist())} | {int(i) for i in np.nonzero((z[:BODY_VERTS] > {"robe": 0.13, "armor": 0.385}.get(outfit, 0.31)) & (z[:BODY_VERTS] < 0.56))[0] if self.weights[i, self._arm_bones].sum() < 0.3}
@@ -222,7 +229,10 @@ class Human:
         if clothes:
             self._clothes(garment, clothes, colors, plain, outfit)
         self._cut_garment(outfit, colors)
-        self._fitted("shoes", shoe, self._shoe_mat(shoes, colors), {})
+        if draped:
+            self.tailor.dress()
+        else:
+            self._fitted("shoes", shoe, self._shoe_mat(shoes, colors), {})
 
         self._handles()
         if detail and style:
@@ -233,6 +243,10 @@ class Human:
         if hat in ("cowboy", "sun_hat"):
             folder = assets.PEOPLE / "clothes" / "fedora01"
             self._fitted("hat", _garment("clothes", "fedora01"), materials.garment(f"{self.name}-hat", {"color": next(folder.glob("*diffuse*"))}, colors["accent"], None), {})
+        elif hat == "BoM-headscarf":
+            self.tailor.headscarf(colors["accent"])
+        elif hat == "BoM-headband":
+            self.tailor.headband(colors["accent"])
         elif hat:
             wear.add_hat(self, hat, colors)
         self.head = self.face
@@ -585,7 +599,9 @@ class Human:
         """Which of strands.py's styles this hair is, allowing for what is worn over it."""
         if hair == "none":
             return None
-        if hair in ("hat", "hood") or hat:
+        if hat == "BoM-headscarf":  # all of it goes under the cloth
+            return None
+        if hair in ("hat", "hood") or (hat and hat != "BoM-headband"):
             return {"long": "long_flat", "curly": "long_flat", "braid": "braid", "buzz": "buzz"}.get(hair, "flat")
         if hair == "short" and self.gender == "female":
             return rng.choice(("bob", "bob", "short"))
@@ -627,6 +643,12 @@ class Human:
             field = strands.Field((-0.16, y - 0.17, m.chin - low), (0.16, y + 0.2, m.top + 0.05), 0.0075, distance)
             _grown[key] = strands.grow(style, self.skull, field, seed, self.gender == "male")
         h = _grown[key]
+        if self.hat in ("cap", "beanie"):
+            at, size = np.array(self.head.location), np.array(self.head.scale) * self.h
+            h = dataclasses.replace(h, points=headwear.tuck((h.points - at) / size) * size + at)
+        elif self.hat == "BoM-headband":
+            at, size = np.array(self.head.location), np.array(self.head.scale) * self.h
+            h = dataclasses.replace(h, points=headwear.bind((h.points - at) / size) * size + at)
         pin = self._pin("hairpin", "Head", (0.0, 0.0, 0.0))
         amount = SWING.get(style, 0.0)
         if amount:
@@ -709,7 +731,7 @@ class Human:
         return materials.cutout(f"{self.name}-{part}", path, color, amount)
 
     def _hair(self, hair: str, color: str, rng, hat) -> None:
-        if hair == "none":
+        if hair == "none" or hat == "BoM-headscarf":
             return
         styles = HAIR[self.gender][hair]
         # A hat needs flat hair under it.
@@ -835,6 +857,23 @@ class Human:
         if getattr(self, "_sash", None):
             mat, z = self._sash
             wear.torus(f"{self.name}-sash", self.spine, (0, 0.004 * H, z * H), 0.092 * H, 0.012 * H, mat).scale.y *= 0.78
+
+    def temple(self, start, thick: float) -> np.ndarray | None:
+        """The arm of a pair of glasses on their left side, from `start`, in the frame of the handle glasses hang on. None without the pack's face shapes."""
+        from mathutils.bvhtree import BVHTree
+
+        ear = np.linalg.norm(_target("ears/l-ear-scale-incr")[:BODY_VERTS], axis=1) / 0.1
+        if not ear.any():
+            return None
+        skull, base, at = self.place(self.verts[:BODY_VERTS]), mhdata.load_base(assets.MPFB), np.array(self.face.location)
+        tree = BVHTree.FromPolygons(skull.tolist(), [f for f, g in zip(base.obj.faces, base.obj.groups) if g == "body"])
+
+        def surface(y, z):
+            hit = tree.ray_cast((0.12 * self.h, y, z), (-1.0, 0.0, 0.0), 0.12 * self.h)[0]
+            return None if hit is None else hit[0]
+
+        left = skull[:, 0] > 0
+        return headwear.temple(skull[left], ear[left], self.h, np.array(start) + at, surface, thick) - at
 
     # ------------------------------------------------------------------ motion
 

@@ -104,10 +104,15 @@ def _mesh_object(name: str, bm, mats, parent):
     return obj
 
 
+# The nearest this figure has to the clothes that are cut to a lifelike person (robes.py).
+SIMPLER = {"BoM-robe": "robe", "BoM-open-robe": "robe", "BoM-striped-robe": "robe", "BoM-tabard": "robe", "BoM-vest": "dress", "BoM-tunic": "dress", "BoM-jerkin": "dress"}
+
+
 class Figure:
     def __init__(self, name: str, colors: dict, hair: str, outfit: str, gender: str, height: float, hat: str | None = None, accessories=(), holding: str | None = None):
         self.name, self.h, self.gender = name, height, gender
         H = height
+        outfit = SIMPLER.get(outfit, outfit)
         self.outfit = outfit
         g = body.GENDER[gender]
         skin = materials.principled(f"{name}-skin", colors.get("body", SKIN_DEFAULT), 0.5, sss=0.3)

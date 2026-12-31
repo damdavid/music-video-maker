@@ -24,7 +24,7 @@ few settings, and you choose the settings that come closest to how the person in
 - age: {", ".join(AGES)} (young up to about 35, middle to about 60).
 - hair: {", ".join(HAIR)} (none is bald or shaved; buzz is cropped to a few millimetres; short is above the shoulders; curly is longer hair in curls; bun is any hair tied up or back).
 - outfit: {", ".join(OUTFITS)}. Take the closest to what they wear; tee when it can't be seen.
-- hat: {", ".join(HATS)}, only if they wear one. accessories: {", ".join(ACCESSORIES)}, at most 2, only if they wear them.
+- hat: {", ".join(HATS)}, only if they wear one. accessories: {", ".join(ACCESSORIES)}, at most 2, only if they wear them ("glasses" are round, "rectangular_glasses" have square or rectangular frames).
 - build is height: leave it at 1 unless the photo really shows they are tall or short. weight (-1 slim to 1 heavy) and muscle (0 to 1): only if \
 their build can be seen; most people are within -0.4 to 0.4 and below 0.5.
 - eye_color: {", ".join(EYE_COLORS)}, only if it can be made out. freckles: 0 to 1, only if they have them. facial_hair: {", ".join(FACIAL_HAIR)}. \

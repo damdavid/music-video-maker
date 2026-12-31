@@ -5,7 +5,7 @@ import { placeById, placePicture } from "./locations";
 import { Select } from "./Select";
 import { Tabs } from "./Tabs";
 import { fmtClock, fmtRange } from "./time";
-import { ACCESSORIES, AGES, ANCESTRIES, EXPRESSIONS, EYE_COLORS, FACE, FACIAL_HAIR, GENDERS, HAIRS, HATS, HELD, ILLUSTRATIONS, MAKEUP, OBJECT_SIZES, OUTFITS, SYMBOLS, legacyGender, words } from "./vocab";
+import { ACCESSORIES, AGES, ANCESTRIES, EXPRESSIONS, EYE_COLORS, FACE, FACIAL_HAIR, GENDERS, HAIRS, HATS, HELD, ILLUSTRATIONS, MAKEUP, OBJECT_SIZES, OUTFITS, OUTFIT_COLORS, SYMBOLS, legacyGender, words } from "./vocab";
 
 type Props = {
   board: Board;
@@ -140,6 +140,7 @@ function Cast({ board, filmed, hasKey, onAddKey }: { board: Board; filmed: boole
                 <label>Gender <Select value={c.gender ?? legacyGender(c.hair, c.outfit)} options={GENDERS} onChange={(v) => set({ gender: v })} /></label>
                 {filmed && <label>Age <Select value={c.age ?? "young"} options={AGES} onChange={(v) => set({ age: v })} /></label>}
                 <label>Hair <Select value={c.hair ?? "short"} options={HAIRS} onChange={(v) => set({ hair: v })} /></label>
+                {filmed && <label>Facial hair <Select value={c.facial_hair ?? "none"} options={FACIAL_HAIR} label={words} onChange={(v) => set({ facial_hair: v })} /></label>}
                 <label>Outfit <Select value={c.outfit ?? "tee"} options={OUTFITS} onChange={(v) => set({ outfit: v })} /></label>
                 <label>Hat <Select value={c.hat ?? "none"} options={["none", ...HATS] as const} label={words} onChange={(v) => set({ hat: v === "none" ? null : v })} /></label>
                 <label title="Shorter to taller">Height <input type="range" min={0.85} max={1.15} step={0.01} value={c.build ?? 1} onChange={(e) => set({ build: Number(e.target.value) })} /></label>
@@ -148,13 +149,14 @@ function Cast({ board, filmed, hasKey, onAddKey }: { board: Board; filmed: boole
                 {COLOR_KEYS.map((k) => (
                   <label key={k} className="swatch"><input type="color" value={c.colors[k]} onChange={(e) => set({ colors: { ...c.colors, [k]: e.target.value } })} />{COLOR_NAMES[k]}</label>
                 ))}
+                {OUTFIT_COLORS[c.outfit ?? "tee"] && <button type="button" className="btn btn-ghost btn-small" title="Colour the clothes as in the picture this outfit was made from" onClick={() => set({ colors: { ...c.colors, ...OUTFIT_COLORS[c.outfit ?? "tee"] } })}>Picture colours</button>}
               </div>
               <div className="row tight">
                 {ACCESSORIES.map((a) => {
                   const on = worn.includes(a);
                   return (
                     <label key={a} title={on || worn.length < 2 ? "" : "At most two accessories"}>
-                      <input type="checkbox" checked={on} disabled={!on && worn.length >= 2} onChange={(e) => set({ accessories: (e.target.checked ? [...worn, a] : worn.filter((x) => x !== a)) as Character["accessories"] })} /> {a}
+                      <input type="checkbox" checked={on} disabled={!on && worn.length >= 2} onChange={(e) => set({ accessories: (e.target.checked ? [...worn, a] : worn.filter((x) => x !== a)) as Character["accessories"] })} /> {words(a)}
                     </label>
                   );
                 })}
@@ -221,7 +223,6 @@ function Looks({ character: c, set }: { character: Character; set: (patch: Parti
         {slider("muscle", "Muscle", "soft", "muscular", 0, 0.25)}
         <label title="Shapes the face and picks the skin; left alone, it goes by the skin colour">Ancestry <Select value={c.ancestry ?? "from skin colour"} options={["from skin colour", ...ANCESTRIES] as const} label={words} onChange={(v) => set({ ancestry: v === "from skin colour" ? null : v })} /></label>
         <label>Eyes <Select value={c.eye_color ?? "natural"} options={["natural", ...EYE_COLORS] as const} label={words} onChange={(v) => set({ eye_color: v === "natural" ? null : v })} /></label>
-        <label>Facial hair <Select value={c.facial_hair ?? "none"} options={FACIAL_HAIR} label={words} onChange={(v) => set({ facial_hair: v })} /></label>
         <label>Makeup <Select value={c.makeup ?? "none"} options={MAKEUP} onChange={(v) => set({ makeup: v })} /></label>
         {slider("freckles", "Freckles", "none", "many", 0, 0)}
       </div>
