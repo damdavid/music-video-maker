@@ -1,5 +1,6 @@
 """The numbers behind lifelike people: mouth shapes for sung words, hair, eyes and folds. None of it needs Blender."""
 
+import math
 import sys
 from pathlib import Path
 
@@ -201,3 +202,27 @@ def test_rectangular_glasses_are_wider_than_they_are_high():
     p = np.array(headwear.rectangle(0.0128, 0.0083, 0.0024))
     assert np.abs(p[:, 0]).max() == pytest.approx(0.0128) and np.abs(p[:, 1]).max() == pytest.approx(0.0083)
     assert np.allclose(p[0], p[-1])
+
+
+def test_strands_on_their_own_are_left_out():
+    rng = np.random.default_rng(1)
+    line = np.linspace(0, 1, 30)[None, :, None] * np.array([0, 0, -0.3])
+    bunch = rng.uniform(-0.015, 0.015, (3000, 1, 3)) + line
+    stray = bunch[:5] + np.linspace(0, 1, 30)[None, :, None] * np.array([[[0.14, 0, 0]], [[-0.14, 0, 0]], [[0, 0.14, 0]], [[0, -0.14, 0]], [[0.1, 0.1, 0.1]]])
+    kept = strands._together(np.concatenate([bunch, stray]))
+    assert kept[:3000].mean() > 0.97 and not kept[3000:].any()
+
+
+def test_guides_caught_at_the_neck_are_told_from_hair_that_curves_over_the_head():
+    a = np.linspace(0, math.pi / 2, 20)
+    over = np.stack([np.sin(a), 0 * a, np.cos(a)], 1)
+    back_and_forth = np.stack([np.arange(20) % 2, np.arange(20) * 0.1, 0 * a], 1)
+    assert strands._crumpled(np.stack([over, back_and_forth])).tolist() == [False, True]
+
+
+def test_frazzled_hair_is_short_but_stands_up_on_top(head):
+    h, field = head
+    end = {s: strands.grow(s, h, field, 3, male=True, count=1500).points for s in ("short", "frazzled")}
+    off = {s: np.percentile(field.at(p[:, -1]), 90) for s, p in end.items()}
+    assert off["frazzled"] > 1.4 * off["short"]
+    assert np.linalg.norm(np.diff(end["frazzled"], axis=1), axis=2).sum(1).max() < 0.11

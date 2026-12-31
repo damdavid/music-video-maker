@@ -13,7 +13,7 @@ from app.style_plan import _call_json, _clamp
 
 # The editor shrinks photos before sending them, so this only stops something that didn't come from it.
 MAX_BYTES = 5 * 1024 * 1024
-HAIR = ("none", "buzz", "short", "long", "curly", "afro", "bun", "braid")
+HAIR = ("none", "buzz", "short", "frazzled", "long", "curly", "afro", "bun", "braid")
 
 SYSTEM = f"""You turn a photo into a character for a music video. The renderer can't copy a face: it builds a new figure from a \
 few settings, and you choose the settings that come closest to how the person in the photo looks.
@@ -22,7 +22,7 @@ few settings, and you choose the settings that come closest to how the person in
 - If there are several people, use the most prominent one. If there is no person whose looks can be made out, set person_visible to false and leave out the rest.
 - gender: {", ".join(GENDERS)}; this only picks the body and clothes the figure is built on, so choose the one closer to how they look.
 - age: {", ".join(AGES)} (young up to about 35, middle to about 60).
-- hair: {", ".join(HAIR)} (none is bald or shaved; buzz is cropped to a few millimetres; short is above the shoulders; curly is longer hair in curls; bun is any hair tied up or back).
+- hair: {", ".join(HAIR)} (none is bald or shaved; buzz is cropped to a few millimetres; short is above the shoulders; frazzled is short with an unkempt, tousled top; curly is longer hair in curls; bun is any hair tied up or back).
 - outfit: {", ".join(OUTFITS)}. Take the closest to what they wear; tee when it can't be seen.
 - hat: {", ".join(HATS)}, only if they wear one. accessories: {", ".join(ACCESSORIES)}, at most 2, only if they wear them ("glasses" are round, "rectangular_glasses" have square or rectangular frames).
 - build is height: leave it at 1 unless the photo really shows they are tall or short. weight (-1 slim to 1 heavy) and muscle (0 to 1): only if \

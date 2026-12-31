@@ -31,7 +31,7 @@ Prop = Literal["lamp", "bench", "tree", "house", "suitcase", "campfire", "fence"
 Held = Literal["umbrella", "suitcase", "microphone", "flowers", "lantern", "book", "guitar", "phone", "flag", "balloon", "cup", "sword", "shield"]
 Placement = Literal["left", "center", "right"]
 ObjectSize = Literal["small", "medium", "large"]
-Hair = Literal["none", "buzz", "short", "long", "curly", "afro", "bun", "braid", "hat", "hood"]
+Hair = Literal["none", "buzz", "short", "frazzled", "long", "curly", "afro", "bun", "braid", "hat", "hood"]
 Gender = Literal["male", "female"]
 Outfit = Literal[
     "tee", "shirt", "coat", "dress", "skirt", "hoodie", "jacket", "suit", "sporty", "overalls", "robe", "armor",

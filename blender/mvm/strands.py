@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-STYLES = ("short", "long", "bun", "buzz", "afro", "curly", "braid", "flat", "long_flat", "bob")
+STYLES = ("short", "frazzled", "long", "bun", "buzz", "afro", "curly", "braid", "flat", "long_flat", "bob")
 FACIAL = ("stubble", "mustache", "goatee", "beard", "full_beard")
 
 
@@ -156,15 +156,15 @@ def _fill(guides: np.ndarray, at: np.ndarray, side_g: np.ndarray, side: np.ndarr
     rel = guides - guides[:, :1]
     p = at[:, None] + np.einsum("nk,nkpd->npd", w, rel[near])
     s = np.linspace(0, 1, K)
-    first = guides[near[:, 0]] + rng.normal(0, 0.0022, (n, 1, 3))
+    first = guides[near[:, 0]] + rng.normal(0, 0.0016, (n, 1, 3))
     p += (first - p) * (clump * s**1.4)[None, :, None]
     # Two slow waves of its own per strand, and now and then a stray that goes its own way.
-    stray = np.where(rng.random(n) < 0.04, 2.6, 1.0)[:, None, None]
+    stray = np.where(rng.random(n) < 0.015, 1.5, 1.0)[:, None, None]
     # Short hair has less room to stray in.
     rough = rough * np.clip(np.linalg.norm(p[:, -1] - p[:, 0], axis=1) / 0.16, 0.12, 1)[:, None, None]
     for turns in (0.7, 1.9):
         ph = rng.uniform(0, 2 * math.pi, (n, 1, 3))
-        amp = rng.normal(0, 1 / turns, (n, 1, 3)) * rough * stray
+        amp = np.clip(rng.normal(0, 1, (n, 1, 3)), -1.6, 1.6) / turns * rough * stray
         p += amp * (np.sin(2 * math.pi * turns * s[None, :, None] + ph) - np.sin(ph)) * s[None, :, None] ** 0.7
     # Uneven ends.
     cut = 1 - rng.random(n) ** 2 * trim
@@ -194,6 +194,24 @@ def _clear(p: np.ndarray, field: Field, margin: float) -> np.ndarray:
     n, K, _ = p.shape
     s = np.minimum(np.linspace(0, 3, K), 1)[None].repeat(n, 0).ravel()
     return field.push(p.reshape(-1, 3), margin * s).reshape(n, K, 3)
+
+
+def _crumpled(g: np.ndarray, most: float = 3.4) -> np.ndarray:
+    """Guides that got caught, at the neck mostly, and turned back and forth there: their strands would show as a scribble."""
+    d = _unit(np.diff(g, axis=1))
+    return np.arccos(np.clip(np.sum(d[:, 1:] * d[:, :-1], 2), -1, 1)).sum(1) > most
+
+
+def _together(p: np.ndarray, cell: float = 0.01, few: float = 1 / 500, alone: float = 0.12) -> np.ndarray:
+    """Which strands keep to the rest of the hair, and don't cross open air (or skin) by themselves for a good part of their length."""
+    n, K, _ = p.shape
+    i = np.floor((p - p.reshape(-1, 3).min(0)) / cell).astype(int) + 1
+    size = i.reshape(-1, 3).max(0) + 2
+    count = np.zeros(size)
+    np.add.at(count, tuple(i.reshape(-1, 3).T), 30 / K)
+    for axis in range(3):
+        count = count + np.roll(count, 1, axis) + np.roll(count, -1, axis)
+    return (count[i[..., 0], i[..., 1], i[..., 2]] < n * few).mean(1) <= alone
 
 
 def _loose(head: Head, p: np.ndarray) -> np.ndarray:
@@ -230,7 +248,7 @@ def grow(style: str, head: Head, field: Field, seed: int, male: bool = False, co
         return _tied(style, head, field, at, nrm, g_at, g_n, rng, male, count)
 
     gu, gaz = head.where(g_at)
-    part = float(rng.choice((-1, 1))) * (0.5 if style in ("short", "flat") else rng.choice((0.0, 0.22, 0.3))) * 0.075 * S
+    part = float(rng.choice((-1, 1))) * (0.5 if style in ("short", "frazzled", "flat") else rng.choice((0.0, 0.22, 0.3))) * 0.075 * S
     # The parting runs back from the forehead and fades out at the crown.
     def side(p):
         """1 or -1 to either side of the parting, running smoothly into each other where there is none."""
@@ -244,8 +262,11 @@ def grow(style: str, head: Head, field: Field, seed: int, male: bool = False, co
     top = top * top * (3 - 2 * top)  # 1 on top of the head, 0 at the sides and back
     front = np.clip((100 - gaz) / 60, 0, 1)
     jitter = rng.normal(0, 1, len(g_at))
-    if style == "short":
-        look = int(rng.integers(3)) if male else 3
+    if style in ("short", "frazzled"):
+        look = 4 if style == "frazzled" else int(rng.integers(3)) if male else 3
+        # Frazzled: every lock on top has a mind of its own, though neighbours half agree.
+        q = g_at / S
+        way = np.stack([np.sin(q[:, 0] * 55 + q[:, 1] * 38 + seed), np.sin(q[:, 1] * 61 - q[:, 0] * 34 + 2 * seed)], 1) * 0.65 + rng.normal(0, 0.45, (len(g_at), 2))
         swoop = -np.sign(part or 1.0)
 
         def comb(p, s):
@@ -256,19 +277,23 @@ def grow(style: str, head: Head, field: Field, seed: int, male: bool = False, co
                 v += np.stack([p[:, 0] * 3, 1.0 + 0 * top, 0.35 - 0.8 * s + 0 * top], 1) * top[:, None]
             elif look == 2:  # a textured crop, forward
                 v += np.stack([swoop * 0.35 + jitter * 0.35, -1.0 + 0 * top, 0.1 - 0.5 * s + 0 * top], 1) * top[:, None]
+            elif look == 4:
+                v += np.stack([way[:, 0], way[:, 1] - 0.25 * front, 0.75 - 0.95 * s + 0 * top], 1) * top[:, None]
             else:  # a pixie: swept across the brow, close at the neck
                 v += np.stack([swoop * 0.9 + jitter * 0.15, -0.65 * front + 0.4 * (1 - front), -0.35 - 0.4 * s + 0 * top], 1) * top[:, None]
             v += np.stack([0 * top, 0.35 - 0.25 * front + jitter * 0.1, -1.0 + 0 * top], 1) * (1 - top)[:, None]
             return v
 
-        long_top = (0.062, 0.058, 0.042, 0.085)[look]
-        long_side = (0.014, 0.013, 0.012, 0.05)[look]
-        length = S * (long_side + (long_top - long_side) * top) * np.exp(jitter * 0.1)
-        lift = 0.18 + 0.34 * top * (0.5 + 0.5 * front) if look != 3 else 0.3 + 0 * top
+        long_top = (0.062, 0.058, 0.042, 0.085, 0.055)[look]
+        long_side = (0.014, 0.013, 0.012, 0.05, 0.015)[look]
+        length = S * (long_side + (long_top - long_side) * top) * np.exp(jitter * (0.2 if look == 4 else 0.1))
+        lift = 0.18 + 0.34 * top * (0.5 + 0.5 * front) if look < 3 else 0.2 + (0.56 * top**3 if look == 4 else 0 * top) + 0.1 * (look == 3)
         margin = 0.003 + 0.011 * top * rng.random(len(g_at))
-        g = _grow(g_at, g_n, length, 12, lift, comb, 0.2 + 0 * top, 0.6, field, margin)
-        p, _ = _fill(g, at, sg, sc, 0.5, 0.004, 0.35, rng)
+        # A stiffer strand keeps standing the way it left the head.
+        g = _grow(g_at, g_n, length, 12, lift, comb, 0.2 - (0.12 * top if look == 4 else 0 * top), 0.82 if look == 4 else 0.6, field, margin)
+        p, _ = _fill(g, at, sg, sc, 0.62 if look == 4 else 0.5, 0.003, 0.35, rng)
         p = _clear(p, field, 0.0018)
+        p = p[_together(p)]
         return Hair(p, 0.000085, np.zeros(p.shape[:2]))
     if style == "flat":  # under a hat
         comb = lambda p, s: np.stack([p[:, 0] * 4, 0.35 + 0 * top, -1.0 + 0 * top], 1)
@@ -314,16 +339,22 @@ def grow(style: str, head: Head, field: Field, seed: int, male: bool = False, co
         wave = np.sin(ph[:, None] + s[None] * length[:, None] * 2 * math.pi / rng.uniform(0.11, 0.17)) * bend * np.clip(s * 2 - 0.35, 0, 1)
         out = _unit(np.stack([g[:, -1, 0] - 0, g[:, -1, 1] - head.mid], 1))
         g[:, :, :2] += out[:, None] * wave[..., None]
-    p, lock = _fill(g, at, sg, sc, 0.8 if curly else 0.6, 0.002 if curly else 0.006, 0.3, rng)
+    ok = ~_crumpled(g)
+    if ok.sum() > len(g) // 2:
+        g, sg = g[ok], sg[ok]
+    p, lock = _fill(g, at, sg, sc, 0.8 if curly else 0.6, 0.001 if curly else 0.0026, 0.3, rng)
     if curly:
         p = _finer(p, 66)
-        p = _coils(p, 0.0105, 0.042, lock, rng, 0.13)
+        p = _coils(p, 0.0105, 0.042, lock, rng, 0.07)
     p = _clear(p, field, 0.0025)
     # What still ends up across the throat or the face goes.
     x, y, z = np.abs(p[..., 0]), p[..., 1], p[..., 2]
     throat = (x < 0.058 * S) & (y < head.mid + 0.005) & (z < head.chin + 0.012) & (z > head.chin - 0.075)
     face = (x < 0.052 * S) & (y < head.mid - 0.05 * S) & (z < head.eye + 0.03 * S) & (z > head.chin - 0.01)
-    p = p[~(throat | face).any(1)]
+    # So does hair that got caught under the jaw and never came down with the rest.
+    caught = p[:, -1, 2] > head.chin - 0.35 * down if down > 0.05 else np.zeros(len(p), bool)
+    p = p[~((throat | face).any(1) | caught)]
+    p = p[_together(p)]
     return Hair(p, 0.000085, _loose(head, p))
 
 
@@ -365,7 +396,7 @@ def _tied(style: str, head: Head, field: Field, at, nrm, g_at, g_n, rng, male: b
         return np.stack(out, 1)
 
     g = gather(g_at, rng.random(len(g_at)))
-    p, _ = _fill(g, at, np.zeros(len(g_at)), np.zeros(len(at)), 0.35, 0.0016, 0.0, rng)
+    p, _ = _fill(g, at, np.zeros(len(g_at)), np.zeros(len(at)), 0.35, 0.001, 0.0, rng)
     p = _clear(p, field, 0.0014)
     n = count // 4
     if style == "bun":

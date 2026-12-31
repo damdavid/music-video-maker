@@ -305,7 +305,7 @@ class Figure:
     def _hair_and_clothes(self, hair: str, outfit: str, top, hair_mat, colors: dict, H: float) -> None:
         if hair == "afro":
             blob(f"{self.name}-afro", self.head, (0.074 * H, 0.076 * H, 0.07 * H), (0, 0.02 * H, 0.098 * H), hair_mat)
-        hair = {"buzz": "short", "afro": "short", "curly": "long", "braid": "bun"}.get(hair, hair)  # the nearest this simple figure has
+        hair = {"buzz": "short", "frazzled": "short", "afro": "short", "curly": "long", "braid": "bun"}.get(hair, hair)  # the nearest this simple figure has
         self.hair_swing = 0.0
         if hair in ("short", "long", "bun", "hat"):
             # A hat sits over short hair, which shows at the sides and back.
