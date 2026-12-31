@@ -94,6 +94,11 @@ export async function startRender(id: string, clip?: Clip): Promise<RenderStatus
   return json(await request(`${BASE}/projects/${id}/render${q}`, { method: "POST" }));
 }
 
+/** Stops the render; a film keeps what it has finished, for the same render to carry on from. */
+export async function cancelRender(id: string): Promise<RenderStatus> {
+  return json(await request(`${BASE}/projects/${id}/render/cancel`, { method: "POST" }));
+}
+
 export async function renderStatus(id: string): Promise<RenderStatus | null> {
   const res = await request(`${BASE}/projects/${id}/render`);
   return res.status === 404 ? null : json(res);

@@ -4,10 +4,14 @@ Run: blender -b --factory-startup --python blender/render.py -- --props props.js
 
 With the realism pack installed (blender/fetch_assets.py) each section is built and rendered on its own and the pieces are
 joined; without it, or with MVM_STYLE=drawn, the simpler drawn world of mvm/scene.py is rendered in one go.
+Both are filmed in short stretches kept beside --out until the video is whole, so a render that was interrupted carries on from
+the last finished one when it is started again with nothing changed. --careful 1 avoids what a frozen render is suspected of.
 --sample makes no video: for about that many seconds it times frames of the project's own scenes, for backend/app/estimate.py.
 --portrait makes pictures of one cast member (props is {"character": ...}), named after --out: out.png gives out-full.png and out-face.png.
 """
 
+import glob
+import hashlib
 import json
 import os
 import shutil
@@ -25,6 +29,9 @@ BUILD_SHARE = 0.15  # of the progress bar; frames take the rest
 ENCODE_SHARE = 0.03
 # Samples per pixel (preview clips and stills, full video) and whether light is traced for real.
 QUALITY = {"fast": (8, 12, False), "standard": (24, 64, False), "film": (32, 64, True)}
+
+STRETCH = 60  # frames filmed in one go: what an interrupted render can lose
+PARENT = os.getppid()
 
 
 def emit(obj: dict) -> None:
@@ -47,6 +54,9 @@ def _gpu() -> bool:
         prefs.refresh_devices()
         found = [d for d in prefs.devices if d.type == kind]
         if found:
+            if arg("careful") and hasattr(prefs, "kernel_optimization_level"):
+                # Cycles swaps in faster programs while it renders, and has been seen waiting for one for ever.
+                prefs.kernel_optimization_level = "OFF"
             for d in prefs.devices:
                 d.use = d.type == kind
             return True
@@ -105,7 +115,13 @@ def write_video(scene, out: str, on_frame) -> None:
     scene.render.ffmpeg.audio_codec = "NONE"
     scene.render.filepath = out
     bpy.app.handlers.render_post.clear()
-    bpy.app.handlers.render_post.append(lambda s, *_: on_frame(s.frame_current - s.frame_start + 1))
+
+    def shot(s, *_):
+        if os.getppid() != PARENT:  # nobody is waiting for this any more, and whoever starts it again must not find it still filming
+            os._exit(1)
+        on_frame(s.frame_current)
+
+    bpy.app.handlers.render_post.append(shot)
     bpy.ops.render.render(animation=True)
     bpy.app.handlers.render_post.clear()
 
@@ -177,6 +193,63 @@ def window(n_frames: int, fps: int, seconds: float | None, start: float) -> tupl
     return lo, min(n_frames, lo + max(1, int(round(seconds * fps))))
 
 
+def split(a: int, b: int, joinable: bool) -> list[tuple[int, int]]:
+    return [(n, min(b, n + STRETCH)) for n in range(a, b, STRETCH)] if joinable else [(a, b)]
+
+
+class Kept:
+    """The finished stretches of a video, in a folder beside it. They are used again only for exactly the same video."""
+
+    def __init__(self, out: str, what: list) -> None:
+        self.folder = out + ".parts"
+        self.done = 0
+        h = hashlib.sha256(json.dumps([what, bpy.app.version_string, {k: v for k, v in os.environ.items() if k.startswith("MVM_")}], sort_keys=True).encode())
+        here = os.path.dirname(os.path.abspath(__file__))
+        for path in sorted(glob.glob(os.path.join(here, "**", "*.py"), recursive=True)):
+            with open(path, "rb") as f:
+                h.update(f.read())
+        stamp = os.path.join(self.folder, "key")
+        try:
+            with open(stamp) as f:
+                same = f.read() == h.hexdigest()
+        except OSError:
+            same = False
+        if not same:
+            self.clear()
+            os.makedirs(self.folder)
+            with open(stamp, "w") as f:
+                f.write(h.hexdigest())
+
+    def path(self, a: int) -> str:
+        return os.path.join(self.folder, f"{a:07d}.mp4")
+
+    def count(self, stretches: list[tuple[int, int, int]]) -> None:
+        self.starts = [a for _, a, _ in stretches]
+        self.done = sum(b - a for _, a, b in stretches if os.path.exists(self.path(a)))
+        if self.done:
+            emit({"type": "kept", "frames": self.done, "resumed": True})
+
+    def shoot(self, scene, a: int, b: int, on_frame) -> None:
+        scene.frame_start, scene.frame_end = a, b - 1
+        unfinished = os.path.join(self.folder, "unfinished.mp4")
+        write_video(scene, unfinished, on_frame)
+        os.replace(unfinished, self.path(a))
+        self.done += b - a
+        emit({"type": "kept", "frames": self.done})
+
+    def join(self, silent: str, ffmpeg: str | None) -> None:
+        if len(self.starts) == 1:
+            os.replace(self.path(self.starts[0]), silent)
+            return
+        listing = os.path.join(self.folder, "list.txt")
+        with open(listing, "w") as f:
+            f.writelines("file '" + os.path.abspath(self.path(a)).replace("'", "'\\''") + "'\n" for a in self.starts)
+        subprocess.run([ffmpeg, "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", listing, "-c", "copy", silent], check=True)
+
+    def clear(self) -> None:
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+
 def render_film(props: dict, out: str, seconds: float | None, still: float | None, start: float = 0.0) -> tuple[int, int, int]:
     from mvm.film import Film
 
@@ -200,35 +273,24 @@ def render_film(props: dict, out: str, seconds: float | None, still: float | Non
     for n, place in enumerate(sorted(known)):  # fetched up front, so a missing connection fails before hours of rendering
         emit({"type": "stage", "stage": "bundling", "progress": 0.02 * n / len(known)})
         assets.place(place)
-    pieces, done = [], 0
-    try:
-        for k, a, b in parts:
-            base, share = done / (hi - lo), (b - a) / (hi - lo)
-            at = lambda x, base=base, share=share: 0.02 + (0.98 - ENCODE_SHARE) * (base + share * x)
-            film.build(k, lambda p, at=at: emit({"type": "stage", "stage": "rendering" if pieces else "bundling", "progress": at(0.08 * p)}))
-            film.scene.frame_start, film.scene.frame_end = a, b - 1
+    stretches = [(k, *s) for k, a, b in parts for s in split(a, b, bool(ffmpeg))]
+    kept = Kept(out, [props, lo, hi, seconds is not None])
+    kept.count(stretches)
+    ready = None  # the scene that is built
+    for k, a, b in stretches:
+        if os.path.exists(kept.path(a)):
+            continue
+        at = lambda n: 0.02 + (0.98 - ENCODE_SHARE) * (n - lo) / (hi - lo)
+        if ready != k:
+            film.build(k, lambda p, a=a, first=ready is None: emit({"type": "stage", "stage": "bundling" if first else "rendering", "progress": at(a)}))
             setup_render(film.scene, seconds is not None, quality)
-            piece = f"{out}.part{k:03d}.mp4"
-            pieces.append(piece)
-            write_video(film.scene, piece, lambda n, at=at, total=b - a, before=done: emit({"type": "stage", "stage": "rendering", "progress": at(0.08 + 0.92 * n / total), "frame": before + n}))
-            done += b - a
-        emit({"type": "stage", "stage": "encoding", "progress": 1 - ENCODE_SHARE})
-        silent = out + ".silent.mp4"
-        if len(pieces) == 1:
-            os.replace(pieces[0], silent)
-        else:
-            listing = out + ".parts.txt"
-            with open(listing, "w") as f:
-                f.writelines("file '" + os.path.abspath(p).replace("'", "'\\''") + "'\n" for p in pieces)
-            try:
-                subprocess.run([ffmpeg, "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", listing, "-c", "copy", silent], check=True)
-            finally:
-                os.remove(listing)
-        finish(silent, out, props.get("audioPath"), (hi - lo) / film.fps, lo / film.fps)
-    finally:
-        for p in pieces:
-            if os.path.exists(p):
-                os.remove(p)
+            ready = k
+        kept.shoot(film.scene, a, b, lambda f: emit({"type": "stage", "stage": "rendering", "progress": at(f + 1), "frame": f + 1 - lo}))
+    emit({"type": "stage", "stage": "encoding", "progress": 1 - ENCODE_SHARE})
+    silent = out + ".silent.mp4"
+    kept.join(silent, ffmpeg)
+    finish(silent, out, props.get("audioPath"), (hi - lo) / film.fps, lo / film.fps)
+    kept.clear()
     return (*film.size, film.fps)
 
 
@@ -246,10 +308,17 @@ def render_drawn(props: dict, out: str, seconds: float | None, still: float | No
         return size
     silent = out + ".silent.mp4"
     lo, hi = window(n_frames, fps, seconds, start)
-    scene.frame_start, scene.frame_end = lo, hi - 1
-    write_video(scene, silent, lambda n: emit({"type": "stage", "stage": "rendering", "progress": BUILD_SHARE + (1 - BUILD_SHARE - ENCODE_SHARE) * n / (hi - lo), "frame": n}))
+    ffmpeg = shutil.which("ffmpeg")
+    stretches = [(0, *s) for s in split(lo, hi, bool(ffmpeg))]
+    kept = Kept(out, [props, lo, hi, seconds is not None])
+    kept.count(stretches)
+    for _, a, b in stretches:
+        if not os.path.exists(kept.path(a)):
+            kept.shoot(scene, a, b, lambda f: emit({"type": "stage", "stage": "rendering", "progress": BUILD_SHARE + (1 - BUILD_SHARE - ENCODE_SHARE) * (f + 1 - lo) / (hi - lo), "frame": f + 1 - lo}))
     emit({"type": "stage", "stage": "encoding", "progress": 1 - ENCODE_SHARE})
+    kept.join(silent, ffmpeg)
     finish(silent, out, props.get("audioPath"), (hi - lo) / fps, lo / fps)
+    kept.clear()
     return size
 
 

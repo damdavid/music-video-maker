@@ -211,11 +211,16 @@ class Countdown:
         self.began = clock()
         self.first: tuple[float, float] | None = None  # when the first frame was finished, and the work done by then
         self.last = (self.began, 0.0)
+        self.kept = 0.0  # work an earlier, interrupted run had already finished
 
     def frame(self, n: int) -> None:
         now, done = self.clock(), seconds(self.spans, min(n, self.frames))
         self.last = (now, done)
         self.first = self.first or (now, done)
+
+    def resume(self, frames: int) -> None:
+        """Another run carries on after this many frames; the time spent stuck says nothing about its speed."""
+        self.first, self.kept = None, seconds(self.spans, min(frames, self.frames))
 
     def elapsed(self) -> float:
         return self.clock() - self.began
@@ -223,7 +228,9 @@ class Countdown:
     def left(self) -> float:
         """Getting ready isn't counted as speed: it can take minutes the first time and says nothing about the frames."""
         if self.first is None:
-            return self.ratio * self.total
+            return self.ratio * (self.total - self.kept)
         at, done = self.last
         ratio = (self.ratio * self.prior + at - self.first[0]) / (self.prior + done - self.first[1])
-        return max(0.0, ratio * (self.total - done) - (self.clock() - at))
+        # Between frames it runs on, but not for longer than a frame should take: a render that is stuck is not getting closer.
+        n = int(self.frames * done / self.total) if self.total else 0
+        return max(0.0, ratio * (self.total - done) - min(self.clock() - at, max(5.0, 2 * ratio * cost_at(self.spans, n))))

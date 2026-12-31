@@ -107,7 +107,7 @@ export type Grade = "none" | "warm" | "cool" | "faded" | "noir" | "vivid" | "dre
 export type Sections1 = StyleSection[];
 export type EmphasisWords = string[];
 export type Rationale = string;
-export type State = "queued" | "bundling" | "rendering" | "encoding" | "done" | "error";
+export type State = "queued" | "bundling" | "rendering" | "encoding" | "done" | "error" | "cancelled";
 export type Progress = number;
 export type Clip = boolean;
 /**
@@ -126,6 +126,18 @@ export type Elapsed = number;
  * Seconds it should still take, while it runs
  */
 export type Remaining = number | null;
+/**
+ * Nothing has happened for a while
+ */
+export type Stalled = boolean;
+/**
+ * How often it froze and was started again
+ */
+export type Restarts = number;
+/**
+ * Seconds of finished video that the same render, started again, carries on from
+ */
+export type Kept = number;
 export type State1 = "queued" | "running" | "done" | "error";
 export type Stage = string;
 export type Progress1 = number;
@@ -704,6 +716,9 @@ export interface RenderStatus {
   fps?: Fps2;
   elapsed?: Elapsed;
   remaining?: Remaining;
+  stalled?: Stalled;
+  restarts?: Restarts;
+  kept?: Kept;
 }
 /**
  * This interface was referenced by `Schema`'s JSON-Schema

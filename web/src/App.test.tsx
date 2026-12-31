@@ -219,6 +219,21 @@ test("the render step says how long each quality should take, and timing frames 
   expect(button("Render the video").disabled).toBe(false);
 });
 
+test("a render can be cancelled, and a stalled one says so", async () => {
+  answers["GET /api/projects/p1/render"] = { state: "rendering", progress: 0.06, elapsed: 5000, remaining: 5, stalled: true, restarts: 1 };
+  await click("Night Drive");
+  await click("Render");
+  expect(host.textContent).toContain("Stalled");
+  expect(host.textContent).not.toContain("5 s left");
+  expect(host.textContent).toContain("restarted once");
+  answers["POST /api/projects/p1/render/cancel"] = { state: "cancelled", progress: 0.06, elapsed: 5000, kept: 20 };
+  answers["GET /api/projects/p1/render"] = answers["POST /api/projects/p1/render/cancel"];
+  await click("Cancel");
+  expect(host.textContent).toContain("Render cancelled");
+  expect(host.textContent).toContain("About 20 s of video is finished and kept");
+  expect(button("Render the video").disabled).toBe(false);
+});
+
 test("a running render shows the time left, and works without an estimate", async () => {
   answers["GET /api/projects/p1/render"] = { state: "rendering", progress: 0.25, elapsed: 1500, remaining: 4800 };
   await click("Night Drive");

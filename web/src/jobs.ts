@@ -16,7 +16,7 @@ export async function pollJob<S extends Job>(
 ): Promise<S | null> {
   let s = first;
   let failures = 0;
-  while (s.state !== "done" && s.state !== "error") {
+  while (s.state !== "done" && s.state !== "error" && s.state !== "cancelled") {
     if (!alive()) return null;
     onProgress(s);
     await sleep(intervalMs);

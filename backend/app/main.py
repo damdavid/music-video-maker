@@ -735,6 +735,16 @@ def render_status(project_id: str) -> RenderStatus:
     return job.status()
 
 
+@app.post("/projects/{project_id}/render/cancel")
+def cancel_render(project_id: str) -> RenderStatus:
+    """Stops the render. What a film has finished is kept, for the same render to carry on from."""
+    _dir(project_id)
+    job = render.cancel(project_id)
+    if job is None:
+        raise HTTPException(404, "no render started")
+    return job.status()
+
+
 def _render_kind(project: Project) -> str:
     return estimate.kind_of(project.settings.renderer, render.realism_status().ready and os.environ.get("MVM_STYLE") != "drawn")
 

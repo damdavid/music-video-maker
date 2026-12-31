@@ -2,7 +2,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import type { PlayerRef } from "@remotion/player";
 import type { ProcessStatus, RenderEstimate, RenderStatus, Section, Settings } from "../../shared/types";
 import { RealismPack } from "./RealismPack";
-import { type Clip, errorMessage, measureRender, renderEstimate, renderStatus, startRender, videoUrl } from "./api";
+import { type Clip, cancelRender, errorMessage, measureRender, renderEstimate, renderStatus, startRender, videoUrl } from "./api";
 import { pollJob, useAlive } from "./jobs";
 import { Select } from "./Select";
 import { fmtDuration, fmtDurationRange, fmtTime } from "./time";
@@ -50,6 +50,7 @@ export function ExportPanel({ projectId, settings, onSettings, width, height, du
   const [error, setError] = useState("");
   const [estimate, setEstimate] = useState<RenderEstimate | null>(null);
   const [measuring, setMeasuring] = useState<ProcessStatus | null>(null);
+  const [cancelling, setCancelling] = useState(false);
   const alive = useAlive();
   // Only the newest answer counts, when settings change faster than estimates arrive.
   const asked = useRef(0);
@@ -81,7 +82,7 @@ export function ExportPanel({ projectId, settings, onSettings, width, height, du
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
 
-  const settled = status === null || status.state === "done" || status.state === "error";
+  const settled = status === null || ["done", "error", "cancelled"].includes(status.state);
   const picture = [renderer, settings.resolution, settings.aspect, settings.fps].join();
 
   /** Estimates are a help, so a failed one is left out rather than reported. */
@@ -144,6 +145,19 @@ export function ExportPanel({ projectId, settings, onSettings, width, height, du
       await flush();
       return startRender(projectId, part);
     });
+
+  const cancel = async () => {
+    setCancelling(true);
+    setError("");
+    try {
+      const last = await cancelRender(projectId);
+      if (alive.current) setStatus(last);
+    } catch (e) {
+      if (alive.current) setError(errorMessage(e));
+    } finally {
+      if (alive.current) setCancelling(false);
+    }
+  };
 
   const busy = !settled || measuring !== null;
   const forQuality = (q: string) => estimate?.qualities.find((e) => e.quality === q);
@@ -214,10 +228,16 @@ export function ExportPanel({ projectId, settings, onSettings, width, height, du
         <button className="btn btn-primary" disabled={busy} onClick={() => start()}>Render the video</button>
       </div>
       {!settled && status && (
+        <div className="row tight">
         <p>
           <progress value={status.progress} max={1} /> {Math.round(status.progress * 100)}%, {status.state}
-          {status.remaining != null && <><br />About {fmtDuration(status.remaining)} left, {fmtDuration(status.elapsed ?? 0)} so far</>}
+          {status.stalled
+            ? <><br />Stalled: nothing has happened for a minute or more, {fmtDuration(status.elapsed ?? 0)} so far.{renderer === "blender" && " If it stays frozen it is restarted, and carries on from the last finished part."}</>
+            : status.remaining != null && <><br />About {fmtDuration(status.remaining)} left, {fmtDuration(status.elapsed ?? 0)} so far</>}
+          {!!status.restarts && <><br />It froze and was restarted {status.restarts === 1 ? "once" : `${status.restarts} times`}.</>}
         </p>
+        <button className="btn btn-secondary" disabled={cancelling} onClick={cancel}>{cancelling ? "Cancelling…" : "Cancel"}</button>
+        </div>
       )}
       {status?.state === "done" && (
         <p>
@@ -226,6 +246,8 @@ export function ExportPanel({ projectId, settings, onSettings, width, height, du
         </p>
       )}
       {status?.state === "error" && <p className="error">Render failed: {status.error}</p>}
+      {status?.state === "cancelled" && <p>Render cancelled.</p>}
+      {(status?.state === "cancelled" || status?.state === "error") && !!status.kept && <p className="hint">About {fmtDuration(status.kept)} of video is finished and kept. Start the same render again, with nothing changed, and it carries on from there.</p>}
       {error && <p className="error">{error}</p>}
     </>
   );

@@ -715,7 +715,8 @@
             "rendering",
             "encoding",
             "done",
-            "error"
+            "error",
+            "cancelled"
           ],
           "title": "State",
           "type": "string"
@@ -806,6 +807,26 @@
           "default": null,
           "description": "Seconds it should still take, while it runs",
           "title": "Remaining"
+        },
+        "stalled": {
+          "default": false,
+          "description": "Nothing has happened for a while",
+          "title": "Stalled",
+          "type": "boolean"
+        },
+        "restarts": {
+          "default": 0,
+          "description": "How often it froze and was started again",
+          "minimum": 0,
+          "title": "Restarts",
+          "type": "integer"
+        },
+        "kept": {
+          "default": 0,
+          "description": "Seconds of finished video that the same render, started again, carries on from",
+          "minimum": 0,
+          "title": "Kept",
+          "type": "number"
         }
       },
       "required": [

@@ -527,7 +527,7 @@ class RealismStatus(BaseModel):
 
 
 class RenderStatus(BaseModel):
-    state: Literal["queued", "bundling", "rendering", "encoding", "done", "error"]
+    state: Literal["queued", "bundling", "rendering", "encoding", "done", "error", "cancelled"]
     progress: float = Field(ge=0, le=1)
     clip: bool = False
     start: float = Field(default=0, ge=0, description="Where in the song a clip begins, in seconds")
@@ -537,6 +537,9 @@ class RenderStatus(BaseModel):
     fps: int | None = None
     elapsed: float = Field(default=0, ge=0, description="Seconds since the render began")
     remaining: float | None = Field(default=None, ge=0, description="Seconds it should still take, while it runs")
+    stalled: bool = Field(default=False, description="Nothing has happened for a while")
+    restarts: int = Field(default=0, ge=0, description="How often it froze and was started again")
+    kept: float = Field(default=0, ge=0, description="Seconds of finished video that the same render, started again, carries on from")
 
 
 class TimeRange(BaseModel):
