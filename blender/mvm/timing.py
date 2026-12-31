@@ -128,7 +128,6 @@ MIN_LEAD = 0.15
 LEAD = 0.5
 LONG_LEAD = 1.0
 LONG_GAP = 2.0
-REVEAL_LEAD = 0.15
 
 
 def appear_times(lines: list[dict]) -> list[float]:
@@ -169,26 +168,50 @@ def title_close_window(lines: list[dict], duration: float) -> float:
 
 
 # Per lyric_fade setting: a new line's fade in, the fade of a line that ends alone (starts after its last word, takes
-# `tail`), how quickly a line clears when the next takes over, and how far it rises as it goes (metres at the text's depth).
+# `tail`), how quickly a line clears when the next takes over, how far it rises as it goes (metres at the text's depth), and
+# how long after its first word a line following straight on may take to be fully in (`late`).
 FADES = {
-    "hard": dict(fade_in=0.12, linger=0.05, tail=0.2, handoff=0.1, lift=0.03),
-    "normal": dict(fade_in=0.25, linger=0.1, tail=0.4, handoff=0.22, lift=0.05),
-    "gentle": dict(fade_in=0.5, linger=0.2, tail=0.8, handoff=0.5, lift=0.1),
+    "hard": dict(fade_in=0.12, linger=0.05, tail=0.2, handoff=0.1, lift=0.03, late=0.05),
+    "normal": dict(fade_in=0.25, linger=0.1, tail=0.4, handoff=0.22, lift=0.05, late=0.1),
+    "gentle": dict(fade_in=0.5, linger=0.2, tail=0.8, handoff=0.5, lift=0.1, late=0.2),
 }
-HANDOFF_S = FADES["normal"]["handoff"]
+CLEAR_SHARE = 0.4  # of a handover, spent clearing the old line; the new one comes in over the rest
 
 
-def line_fade_out(end: float, next_appear: float | None, fade: str = "normal") -> tuple[float, float, bool]:
-    """(start, length, handoff) of a lyric line's fade-out, in seconds.
+@dataclass
+class LineFade:
+    """When a lyric line fades in and out, in seconds; `handoff` when it is cleared by the next line rather than by itself."""
 
-    A line ends gently by itself, but if the next line begins to appear before that is done, this one clears quickly from that
-    moment instead, so two lines are never printed over each other.
+    in_start: float
+    in_end: float
+    out_start: float
+    out_end: float
+    handoff: bool
+
+
+def line_fades(lines: list[dict], fade: str = "normal") -> list[LineFade]:
+    """The fades of every lyric line, matching visibleLines in video/src/timing.ts.
+
+    Lines take turns: where one is still showing when the next appears, it clears completely before the next starts to fade in, so
+    two are never printed over each other. Lines sung straight on from one another share a short handover around the first word.
     """
     f = FADES[fade]
-    natural = end + f["linger"]
-    if next_appear is not None and next_appear < natural + f["tail"]:
-        return min(natural, next_appear), f["handoff"], True
-    return natural, f["tail"], False
+    out = []
+    for line, appear in zip(lines, appear_times(lines)):
+        begin = appear
+        ready = max(line["start"], appear)
+        if out and out[-1].out_end > appear:
+            prev = out[-1]
+            ready += f["late"]
+            begin = max(min(appear + min(f["handoff"], (ready - appear) * CLEAR_SHARE), prev.out_end), prev.in_start)
+            prev.out_start = max(min(prev.out_start, appear), begin - f["handoff"], prev.in_start)
+            prev.out_end = begin
+            prev.in_end = min(prev.in_end, prev.out_start)
+            prev.handoff = True
+        in_end = begin + max(min(f["fade_in"], ready - begin), 0.05)
+        alone = max(line["end"] + f["linger"], in_end)
+        out.append(LineFade(begin, in_end, alone, alone + f["tail"], False))
+    return out
 
 
 def line_words(line: dict) -> list[dict]:

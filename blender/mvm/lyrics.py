@@ -7,7 +7,7 @@ from mathutils import Vector
 
 from . import materials
 from .rules import PAN_EXTRA, cover_crop, title_layout
-from .timing import FADES, REVEAL_LEAD, appear_times, line_fade_out, line_words
+from .timing import FADES, line_fades, line_words
 
 FONT_CANDIDATES = (
     "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
@@ -100,11 +100,11 @@ def build(scene, cam_obj, lines: list[dict], fps: int, palette: tuple[str, str],
     anchor.parent = cam_obj
     font = _font()
     base, hi = palette
-    appears = appear_times(lines)
+    fades = line_fades(lines, fade_mode)
     half_w, half_h = frame_extent(*size)
     max_width, y_base = half_w * 1.7, -half_h * 0.62
     for li, line in enumerate(lines):
-        start_f = appears[li] * fps
+        start_f = fades[li].in_start * fps
         if start_f > max_frame:
             break
         words = line_words(line)
@@ -140,19 +140,16 @@ def build(scene, cam_obj, lines: list[dict], fps: int, palette: tuple[str, str],
                 obj = objs[i]
                 obj.location = Vector((x + widths[i] / 2, y, -DEPTH))
                 x += widths[i] + GAP
-        timings = FADES[fade_mode]
-        # A line fades in over its lead-in, however slowly the setting would like to take.
-        in_f = min(timings["fade_in"], max(line["start"] - appears[li], 0.05)) * fps
-        out_s, out_len, handoff = line_fade_out(line["end"], appears[li + 1] if li + 1 < len(lines) else None, fade_mode)
-        out_f = max(out_s * fps, start_f + in_f + 1)
-        fade = (start_f, start_f + in_f, out_f, out_f + out_len * fps)
+        times = fades[li]
+        out_f = times.out_start * fps
+        fade = (start_f, times.in_end * fps, out_f, times.out_end * fps)
         for obj, w in zip(objs, words):
             mat = _word_material(f"{obj.name}-m", base, hi, w["start"], w["end"], fps, fade, scene)
             obj.data.materials.append(mat)
             obj.hide_render = True
-            if handoff:
+            if times.handoff:
                 # The old line rises a little as it clears, like the new one coming in beneath it.
-                for frame, lift in ((int(out_f), 0.0), (int(fade[3]), timings["lift"])):
+                for frame, lift in ((int(out_f), 0.0), (int(fade[3]), FADES[fade_mode]["lift"])):
                     base_y = obj.location.y
                     obj.location.y = base_y + lift
                     obj.keyframe_insert("location", frame=frame, index=1)

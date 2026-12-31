@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { accent, hexToHsl, hslToHex, mixPalettes, safePalette, shiftPalette } from "./color";
 import { mulberry32 } from "./rng";
 import { videoSize } from "./size";
-import { activeLineIndex, appearTimes, beatPhase, closingWindow, FADES, TITLE_CAP_S, TITLE_CARD_S, titleWindow, beatPulse, fadeEnvelope, normalizeWord, sectionIndexAt, visibleLines, wordStates } from "./timing";
+import { activeLineIndex, appearTimes, beatPhase, closingWindow, FADES, TITLE_CAP_S, TITLE_CARD_S, titleWindow, beatPulse, fadeEnvelope, lyricScrim, normalizeWord, sectionIndexAt, visibleLines, wordStates } from "./timing";
 
 const lyrics = {
   lines: [
@@ -121,18 +121,34 @@ describe("beatPhase", () => {
 describe("visibleLines", () => {
   const backToBack = { lines: [{ start: 10, end: 12, text: "first line" }, { start: 12, end: 14, text: "second line" }] };
 
-  it("never blinks out when one line follows straight on from another", () => {
-    for (let t = 10.2; t < 13.5; t += 0.01) {
-      const shown = visibleLines(backToBack, t);
-      expect(Math.max(...shown.map((l) => l.opacity))).toBeGreaterThan(0.45);
+  it("takes turns: never two lines at once, however close they are, and only a moment's dip between them", () => {
+    for (const gap of [-0.3, 0, 0.02, 0.13, 0.33, 0.6, 0.94, 1.44, 3]) {
+      const board = { lines: [{ start: 10, end: 12, text: "a" }, { start: 12 + gap, end: 14 + gap, text: "b" }, { start: 14 + 2 * gap, end: 17, text: "c" }] };
+      for (const fade of ["hard", "normal", "gentle"] as const) {
+        let faint = 0;
+        for (let t = 9; t < 18; t += 0.005) {
+          const shown = visibleLines(board, t, () => true, fade);
+          expect(shown.length).toBeLessThanOrEqual(1);
+          if (t > 10.2 && t < 13.5 + gap && (shown[0]?.opacity ?? 0) < 0.2) faint += 0.005;
+        }
+        if (gap <= 0.33) expect(faint).toBeLessThan(0.12);
+      }
     }
   });
 
-  it("lets the outgoing line clear briefly while lifting it away, then shows only the new one", () => {
+  it("lifts the outgoing line away as it clears, then shows only the new one", () => {
     const handover = visibleLines(backToBack, 11.9);
-    expect(handover.map((l) => l.index)).toEqual([0, 1]);
+    expect(handover.map((l) => l.index)).toEqual([0]);
     expect(handover[0].exit).toBeGreaterThan(0);
     expect(visibleLines(backToBack, 12.2).map((l) => l.index)).toEqual([1]);
+  });
+
+  it("holds the scrim steady while one line hands over to the next", () => {
+    for (const fade of ["hard", "normal", "gentle"] as const) {
+      for (let t = 10.2; t < 13.5; t += 0.01) expect(lyricScrim(backToBack, t, () => true, fade)!.opacity).toBeGreaterThan(0.95);
+    }
+    expect(lyricScrim(backToBack, 5)).toBeNull();
+    expect(lyricScrim(backToBack, 16)).toBeNull();
   });
 
   it("fades a lone line in before it starts and out after it ends, like activeLineIndex", () => {
@@ -166,13 +182,14 @@ describe("visibleLines", () => {
       expect(overlapping).toEqual([...overlapping].sort((a, b) => a - b));
     });
 
-    it("has the line fully readable before its first word is sung, however much room there was", () => {
+    it("has the line fully readable before its first word is sung, or a moment after when lines run straight on", () => {
       const lone = { lines: [{ start: 20, end: 22, text: "x" }, { start: 30, end: 32, text: "y" }] };
       expect(visibleLines(lone, 29.05)[0]).toMatchObject({ index: 1 });
       expect(visibleLines(lone, 29.2)[0].opacity).toBeLessThan(1);
       expect(visibleLines(lone, 29.3)[0].opacity).toBe(1);
       const tight = { lines: [{ start: 10, end: 12, text: "a" }, { start: 12, end: 14, text: "b" }] };
-      expect(visibleLines(tight, 12)[1].opacity).toBe(1);
+      expect(visibleLines(tight, 12.11)).toMatchObject([{ index: 1, opacity: 1 }]);
+      expect(visibleLines(tight, 12.21, () => true, "gentle")).toMatchObject([{ index: 1, opacity: 1 }]);
     });
   });
 
@@ -209,14 +226,14 @@ describe("lyric fade presets", () => {
     expect(FADES.hard.handoff).toBeLessThan(FADES.normal.handoff);
     expect(FADES.normal.handoff).toBeLessThan(FADES.gentle.handoff);
     expect(cleared("hard", 0.1)).toBeCloseTo(1, 6);
-    expect(cleared("normal", 0.1)).toBeGreaterThan(0.4);
-    expect(cleared("gentle", 0.1)).toBeLessThan(0.3);
+    expect(cleared("gentle", 0.05)).toBeLessThan(cleared("normal", 0.05));
+    expect(cleared("normal", 0.05)).toBeLessThan(cleared("hard", 0.05));
   });
 
-  it("always finishes clearing the old line, and never flickers the new one out", () => {
+  it("always finishes clearing the old line, and keeps the new one once it is in", () => {
     for (const fade of ["hard", "normal", "gentle"] as const) {
       expect(cleared(fade, 0.6)).toBeCloseTo(1, 6);
-      for (let t = 10.2; t < 13.5; t += 0.01) expect(Math.max(...visibleLines(board, t, () => true, fade).map((l) => l.opacity))).toBeGreaterThan(0.2);
+      for (let t = 12.21; t < 13.5; t += 0.01) expect(visibleLines(board, t, () => true, fade)[0].opacity).toBe(1);
     }
   });
 
