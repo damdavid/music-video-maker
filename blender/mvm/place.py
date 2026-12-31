@@ -19,12 +19,28 @@ LEVEL = {"dawn": 0.95, "day": 1.6, "dusk": 0.9, "night": 0.3}
 STAND_IN = {"night": (0.42, 0.58, 1.0), "dusk": (1.12, 0.88, 0.7), "dawn": (1.06, 0.9, 0.84), "day": (1.0, 1.0, 1.0)}
 FOG = {"dawn": (0.82, 0.78, 0.76), "day": (0.86, 0.88, 0.9), "dusk": (0.62, 0.56, 0.58), "night": (0.3, 0.36, 0.48)}
 
+# The colour light should have at each time of day, so that places photographed with different cameras belong to one film.
+WHITE = {"dawn": (0.98, 0.99, 1.16), "day": (1.03, 1.0, 0.94), "dusk": (1.12, 0.97, 0.94), "night": (0.88, 1.0, 1.24)}
+INDOORS = (1.06, 0.99, 0.92)
+MATCH = 0.45  # how far each goes towards it: a place keeps some of its own colour
+MOST = 1.14  # nor may a green wood or a red tent change anyone's skin by more than this
 
-def measure(path) -> tuple[float, float, float]:
-    """The light (irradiance / pi, per colour) the panorama casts on flat ground; remembered beside the file."""
+
+def white_balance(light, target, amount: float = MATCH) -> tuple[float, float, float]:
+    """What to multiply a picture by, for light of one colour to move towards another without getting brighter or darker."""
+    level = lambda c: 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    a, b = level(light), level(target)
+    gain = [min(MOST, max(1 / MOST, ((t / b) / max(c / a, 1e-3)) ** amount)) for c, t in zip(light, target)]
+    after = level([c / a * g for c, g in zip(light, gain)])
+    return tuple(g / after for g in gain)
+
+
+def measure(path, what: str = "ground_light") -> tuple[float, float, float]:
+    """The light (irradiance / pi, per colour) the panorama casts on flat ground, or the average colour "around" it at eye
+    height, which is what a camera sees; remembered beside the file."""
     note = path.with_suffix(".json")
     try:
-        return tuple(json.loads(note.read_text())["ground_light"])
+        return tuple(json.loads(note.read_text())[what])
     except (OSError, ValueError, KeyError):
         pass
     img = bpy.data.images.load(str(path), check_existing=True)
@@ -35,8 +51,14 @@ def measure(path) -> tuple[float, float, float]:
     up = (np.arange(h) + 0.5) / h * np.pi - np.pi / 2
     weight = np.clip(np.sin(up), 0, None) * np.cos(up) * (np.pi / h) * 2 * np.pi / np.pi
     light = [max(float(x), 1e-4) for x in (rows * weight[:, None]).sum(0)]
-    note.write_text(json.dumps({"ground_light": light}))
-    return tuple(light)
+    band = np.abs(up) < math.radians(35)
+    # Each pixel counts for its colour, not its brightness, or the sun would be all there is.
+    share = px.reshape(h, w, img.channels)[band][..., :3]
+    share = share / np.maximum(share @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32), 1e-4)[..., None]
+    around = (share.mean(1) * np.cos(up[band])[:, None]).sum(0) / np.cos(up[band]).sum()
+    found = {"ground_light": light, "around": [float(x) for x in around]}
+    note.write_text(json.dumps(found))
+    return tuple(found[what])
 
 
 class Place:
@@ -54,6 +76,8 @@ class Place:
             tint, level = STAND_IN[time_of_day], LEVEL[time_of_day] * (0.8 if time_of_day == "night" else 1.0)
         self.level = level * lift
         self.tint = tint
+        seen = measure(self.path, "around")
+        self.white = white_balance([c * t for c, t in zip(seen, tint)], INDOORS if indoors else WHITE[time_of_day])
         self.dark = max(0.0, min(1.0, (1.0 - self.level) / 0.7))  # how much help faces need from film lights
         self.strength = self.level / lum
         # Panorama column u looks along angle (0.5 - u) turns; the wanted one goes where the camera looks.

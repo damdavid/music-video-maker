@@ -204,7 +204,7 @@ out = pathlib.Path(a[a.index("--out") + 1])
 kept = pathlib.Path(str(out) + ".parts"); kept.mkdir(exist_ok=True)
 say = lambda **e: print(json.dumps(e), flush=True)
 runs = kept.parent / "runs"
-runs.write_text((runs.read_text() if runs.exists() else "") + ("careful " if "--careful" in a else "plain "))
+runs.write_text((runs.read_text() if runs.exists() else "") + "run ")
 n = len(list(kept.iterdir()))
 if n: say(type="kept", frames=n * 10, resumed=True)
 for k in range(n, 3):
@@ -235,14 +235,14 @@ def film(api, monkeypatch):
 
 def test_a_frozen_film_is_restarted_and_carries_on(film):
     client, pid, out, use = film
-    use('k == 1 and "--careful" not in a')
+    use('k == 1 and runs.read_text() == "run "')
     client.post(f"/projects/{pid}/render")
     end, stalled = time.time() + 5, False
     while time.time() < end and not stalled:
         stalled = client.get(f"/projects/{pid}/render").json()["stalled"]
     final = _wait(client, pid)
     assert stalled and final["state"] == "done" and final["restarts"] == 1 and not final["stalled"]
-    assert (out / "runs").read_text() == "plain careful " and (out / "video.mp4").read_text() == "whole"
+    assert (out / "runs").read_text() == "run run " and (out / "video.mp4").read_text() == "whole"
     assert not (out.parent.parent / ".render_times.json").exists()  # it says nothing about this computer's speed
 
 

@@ -222,7 +222,7 @@ def _attempt(job: RenderJob, props_path: Path, log_path: Path, seconds: float | 
         with log_path.open("a") as log:
             cmd = render_command(props_path, job.writing, seconds, renderer, job.begin)
             job.proc = proc = subprocess.Popen(
-                [*cmd, "--careful", "1"] if job.restarts else cmd,
+                cmd,
                 cwd=BLENDER_DIR if renderer == "blender" else VIDEO_DIR, stdout=subprocess.PIPE, stderr=log, text=True,
             )
             if job.cancelled:  # asked for before there was anything to stop

@@ -322,3 +322,72 @@ def test_cast_pictures_need_the_realistic_people_and_a_proper_id(api, monkeypatc
     monkeypatch.setenv("MUSIC_VIDEO_MAKER_ASSETS", str(tmp_path / "nothing"))
     assert "downloaded" in client.post(f"/projects/{pid}/cast/picture", json=PERSON).json()["detail"]
     assert client.post(f"/projects/{pid}/cast/picture", json={**PERSON, "id": "../x"}).status_code == 422
+
+
+FINISH_CHECK = """
+import sys; sys.path.insert(0, {blender!r})
+import bpy, numpy as np
+from mvm import grade, place, rules
+
+def film(out, words_first=False, grain=0.0, vignette=0.0, words=True):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene, over = bpy.context.scene, bpy.data.scenes.new("words")
+    for s in (scene, over):
+        s.render.engine, s.render.resolution_x, s.render.resolution_y = "BLENDER_EEVEE", 160, 90
+        s.camera = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
+        s.collection.objects.link(s.camera)
+    over.render.film_transparent = True
+    scene.world = bpy.data.worlds.new("w")
+    scene.world.color = (0.2, 0.2, 0.2)
+    glow = bpy.data.materials.new("glow")
+    glow.use_nodes = True
+    glow.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 3.0
+    bar = bpy.data.meshes.new("bar")
+    bar.from_pydata([(-1, -.3, -5), (1, -.3, -5), (1, .3, -5), (-1, .3, -5)], [], [(0, 1, 2, 3)])
+    bar.materials.append(glow)
+    bar = bpy.data.objects.new("bar", bar)
+    over.collection.objects.link(bar)
+    for f, x in ((10, -1.0), (12, 1.0)):  # the words move, so a frame that shows another's words is noticed
+        bar.location.x = x
+        bar.keyframe_insert("location", frame=f)
+    g = grade.Grade(scene, film=True, words=over if words else None, grain=grain, vignette=vignette)
+    for f in (10, 12):
+        g.key(f, rules.blend_grades("none", "none", 1.0))
+    if words_first:
+        g.words_first(out, 10, 13)
+        assert not any(n.bl_idname == "CompositorNodeRLayers" and n.scene == over for n in g.group.nodes)
+    got = []
+    for f in (12, 10, 12):
+        scene.frame_set(f)
+        scene.render.filepath = out + "/still.png"
+        bpy.ops.render.render(write_still=True)
+        img = bpy.data.images.load(out + "/still.png", check_existing=False)
+        got.append(np.array(img.pixels[:]).reshape(90, 160, 4)[..., :3])
+    return got
+
+out = {out!r}
+before, after = film(out), film(out, words_first=True)
+assert abs(before[0] - before[1]).max() > 0.2, "the words should move"
+assert all(abs(a - b).max() < 0.03 for a, b in zip(before, after)), [abs(a - b).max() for a, b in zip(before, after)]
+plain, grainy = film(out, words=False), film(out, words=False, grain=1.0, vignette=1.0)
+assert abs(plain[0] - plain[1]).max() < 0.01
+assert (grainy[0] == grainy[2]).all() and (grainy[0] != grainy[1]).any(), "each frame has grain of its own, the same every time"
+middle, corner = (slice(35, 55), slice(70, 90)), (slice(0, 6), slice(0, 6))
+assert grainy[0][middle].std() > 0.01 and abs(grainy[0][middle].mean() - plain[0][middle].mean()) < 0.03
+assert grainy[0][corner].mean() < 0.8 * plain[0][corner].mean()
+level = lambda c: c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722
+blue = (0.7, 1.0, 1.6)
+fixed = [c * w for c, w in zip(blue, place.white_balance(blue, (1.0, 1.0, 1.0)))]
+assert abs(level(fixed) - level(blue)) < 1e-6 and 1 < fixed[2] / fixed[0] < blue[2] / blue[0]
+assert np.allclose(place.white_balance(blue, blue), 1)
+print("FINISH OK")
+"""
+
+
+def test_the_film_finish_and_words_drawn_first(tmp_path):
+    if not render.find_blender():
+        pytest.skip("needs Blender")
+    script = tmp_path / "check.py"
+    script.write_text(FINISH_CHECK.format(blender=str(render.BLENDER_DIR), out=str(tmp_path)))
+    done = subprocess.run([render.find_blender(), "-b", "--factory-startup", "--python", str(script)], capture_output=True, text=True, timeout=120)
+    assert "FINISH OK" in done.stdout, done.stdout[-3000:] + done.stderr[-3000:]
