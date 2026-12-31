@@ -124,23 +124,33 @@ class TestTiming:
         assert timing.title_close_window(line(98), 100) == 0
         assert timing.title_close_window([], 100) == timing.TITLE_NO_LYRICS_S
 
-    def test_a_line_clears_quickly_when_the_next_appears_and_gently_when_it_is_alone(self):
-        # Alone: starts fading just after its last word and takes 0.4 s.
-        assert timing.line_fade_out(10.0, None) == pytest.approx((10.1, 0.4, False))
-        assert timing.line_fade_out(10.0, 20.0) == pytest.approx((10.1, 0.4, False))
-        # The next line appears while it is still on screen: it clears from that moment, in 0.22 s.
-        start, length, handoff = timing.line_fade_out(10.0, 9.85)
-        assert (start, length, handoff) == pytest.approx((9.85, timing.HANDOFF_S, True))
-        # The next line appears just after this one's last word, before its own fade has finished.
-        assert timing.line_fade_out(10.0, 10.3) == pytest.approx((10.1, timing.HANDOFF_S, True))
+    def test_a_line_alone_fades_gently_and_one_followed_closely_clears_first(self):
+        alone = timing.line_fades([{"start": 8, "end": 10}, {"start": 20, "end": 22}])[0]
+        assert (alone.out_start, alone.out_end, alone.handoff) == pytest.approx((10.1, 10.5, False))
+        old, new = timing.line_fades([{"start": 8, "end": 10}, {"start": 10, "end": 12}])
+        assert old.handoff and old.out_start == pytest.approx(9.85)
+        assert old.out_end == new.in_start < 10 and new.in_end <= 10.1 + 1e-9
+
+    def test_two_lyric_lines_are_never_on_screen_together(self):
+        gaps = [-0.3, 0.0, 0.02, 0.13, 0.33, 0.6, 0.94, 1.44, 3.0]
+        songs = [[{"start": 10 + i * (length + gap), "end": 10 + i * (length + gap) + length} for i in range(5)] for gap in gaps for length in (0.4, 2.0)]
+        songs.append([{"start": 10, "end": 12}, {"start": 10, "end": 14}, {"start": 10.05, "end": 15}])  # sung over one another
+        for lines in songs:
+            for mode in timing.FADES:
+                fades = timing.line_fades(lines, mode)
+                assert all(f.in_start <= f.in_end <= f.out_start <= f.out_end for f in fades)
+                assert all(b.in_start >= a.out_end for a, b in zip(fades, fades[1:]))
+                # Fully in as it is sung, or a moment after when it had to wait for the line before.
+                if lines is not songs[-1]:
+                    assert all(f.in_end <= line["start"] + timing.FADES[mode]["late"] + 0.051 for f, line in zip(fades, lines))
 
     def test_the_fade_setting_sets_how_slowly_a_line_hands_over(self):
-        handoff = lambda mode: timing.line_fade_out(10.0, 9.85, mode)[1]
-        assert handoff("hard") < handoff("normal") < handoff("gentle")
-        tail = lambda mode: timing.line_fade_out(10.0, None, mode)[1]
+        close, lone = [{"start": 8, "end": 10}, {"start": 10, "end": 12}], [{"start": 8, "end": 10}]
+        clear = lambda mode: (lambda f: f.out_end - f.out_start)(timing.line_fades(close, mode)[0])
+        assert clear("hard") < clear("normal") < clear("gentle")
+        tail = lambda mode: (lambda f: f.out_end - f.out_start)(timing.line_fades(lone, mode)[0])
         assert tail("hard") < tail("normal") < tail("gentle")
         assert timing.FADES["hard"]["lift"] < timing.FADES["gentle"]["lift"]
-        assert all(timing.line_fade_out(10.0, 9.85, mode)[2] for mode in timing.FADES)
 
     def test_video_size_matches_the_remotion_side(self):
         assert timing.video_size({"aspect": "16:9", "resolution": "720p"}) == (1280, 720)

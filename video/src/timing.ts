@@ -48,11 +48,14 @@ const LEAD = 0.5;
 const LONG_LEAD = 1;
 const LONG_GAP = 2;
 const HOLD_AFTER = 0.5;
-/** Fade timings per setting: a new line's fade in, how long a line lingers after it ends, and how quickly it clears when the next takes over. */
+/**
+ * Fade timings per setting: a new line's fade in, how long a line lingers after it ends, how quickly it clears when the next
+ * takes over, and how long after its first word a line following straight on may take to be fully in.
+ */
 export const FADES = {
-  hard: { fadeIn: 0.12, linger: 0.2, handoff: 0.1 },
-  normal: { fadeIn: 0.25, linger: 0.4, handoff: 0.22 },
-  gentle: { fadeIn: 0.5, linger: 0.8, handoff: 0.5 },
+  hard: { fadeIn: 0.12, linger: 0.2, handoff: 0.1, late: 0.05 },
+  normal: { fadeIn: 0.25, linger: 0.4, handoff: 0.22, late: 0.1 },
+  gentle: { fadeIn: 0.5, linger: 0.8, handoff: 0.5, late: 0.2 },
 } as const;
 export type LyricFade = keyof typeof FADES;
 
@@ -114,34 +117,59 @@ export type VisibleLine = {
   exit: number;
 };
 
-/**
- * The lines on screen at t: the current one and, while it hands over, the previous one leaving. A line cut short by the
- * next one clears over HANDOFF instead of vanishing, so back-to-back lines never blink. `fadesOut: false` keeps a line
- * fully opaque after it ends (for animations that clear the text themselves).
- */
-export function visibleLines(lyrics: Lyrics, t: number, fadesOut: (index: number) => boolean = () => true, fade: LyricFade = "normal"): VisibleLine[] {
-  const { fadeIn: FADE_IN, linger: LINGER, handoff: HANDOFF } = FADES[fade];
+/** Of a handover, the share spent clearing the old line; the new one comes in over the rest. */
+const CLEAR_SHARE = 0.4;
+
+/** What is on screen at t: the lines, and how strongly the scrim under them shows. */
+type Shown = { lines: VisibleLine[]; scrim: { index: number; opacity: number } | null };
+
+function shownAt(lyrics: Lyrics, t: number, fadesOut: (index: number) => boolean, fade: LyricFade): Shown {
+  const { fadeIn: FADE_IN, linger: LINGER, handoff: HANDOFF, late: LATE } = FADES[fade];
   const lines = lyrics.lines;
   const appear = appearTimes(lyrics);
   const i = lastStartedIndex(appear, t);
-  if (i < 0) return [];
-  const out: VisibleLine[] = [];
-  const shown = (k: number): VisibleLine | null => {
-    const line = lines[k];
+  if (i < 0) return { lines: [], scrim: null };
+  /** When line k has gone by itself, if nothing follows it. */
+  const goneAt = (k: number) => lines[k].end + (fadesOut(k) ? LINGER : HOLD_AFTER);
+  /** Line k's turn: it starts to fade in at `begin`, once the line before has cleared, and is fully in at `ready`. */
+  const turn = (k: number) => {
     const from = appear[k];
-    const takeover = appear[k + 1] ?? Number.POSITIVE_INFINITY;
-    // Fully in by the time the line is sung, even when there was little room to lead in.
-    const fadeIn = clamp((t - from) / Math.max(Math.min(FADE_IN, line.start - from), 0.05));
-    const own = fadesOut(k) ? clamp((line.end + LINGER - t) / FADE_IN) : t <= line.end + HOLD_AFTER ? 1 : 0;
-    const exit = t >= takeover ? clamp((t - takeover) / HANDOFF) : 0;
-    const opacity = Math.min(fadeIn, own, 1 - exit);
+    const sung = Math.max(lines[k].start, from);
+    if (k === 0 || goneAt(k - 1) <= from) return { begin: from, ready: sung };
+    const ready = sung + LATE;
+    return { begin: Math.min(from + Math.min(HANDOFF, (ready - from) * CLEAR_SHARE), goneAt(k - 1)), ready };
+  };
+  const ramp = (from: number, to: number) => clamp((t - from) / Math.max(Math.min(FADE_IN, to - from), 0.05));
+  const own = (k: number) => (fadesOut(k) ? clamp((goneAt(k) - t) / FADE_IN) : t <= goneAt(k) ? 1 : 0);
+  const shown = (k: number): VisibleLine | null => {
+    const { begin, ready } = turn(k);
+    const next = k + 1 < lines.length ? turn(k + 1).begin : Number.POSITIVE_INFINITY;
+    const exit = t >= next ? 1 : k + 1 < lines.length && t > appear[k + 1] ? clamp((t - appear[k + 1]) / (next - appear[k + 1])) : 0;
+    const opacity = Math.min(ramp(begin, ready), own(k), 1 - exit);
     return opacity > 0 ? { index: k, opacity, exit } : null;
   };
-  const prev = i > 0 ? shown(i - 1) : null;
-  if (prev) out.push(prev);
-  const cur = shown(i);
-  if (cur) out.push(cur);
-  return out;
+  // The scrim ignores the turn-taking, so it holds steady under a handover.
+  const scrim = Math.max(Math.min(ramp(appear[i], turn(i).ready), own(i)), i > 0 ? own(i - 1) : 0);
+  return {
+    lines: [i > 0 ? shown(i - 1) : null, shown(i)].filter((l): l is VisibleLine => l !== null),
+    scrim: scrim > 0 ? { index: i, opacity: scrim } : null,
+  };
+}
+
+const always = () => true;
+
+/**
+ * The line on screen at t. Lines take turns, so two are never printed over each other: where one is still showing when the next
+ * appears, it clears completely before the next starts to fade in (line_fades in blender/mvm/timing.py does the same for films).
+ * `fadesOut: false` keeps a line fully opaque after it ends (for animations that clear the text themselves).
+ */
+export function visibleLines(lyrics: Lyrics, t: number, fadesOut: (index: number) => boolean = always, fade: LyricFade = "normal"): VisibleLine[] {
+  return shownAt(lyrics, t, fadesOut, fade).lines;
+}
+
+/** The scrim under the lyrics at t, and the line whose palette it takes; steady while one line hands over to the next. */
+export function lyricScrim(lyrics: Lyrics, t: number, fadesOut: (index: number) => boolean = always, fade: LyricFade = "normal"): { index: number; opacity: number } | null {
+  return shownAt(lyrics, t, fadesOut, fade).scrim;
 }
 
 export type WordState = { text: string; start: number; end: number; progress: number };

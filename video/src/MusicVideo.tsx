@@ -16,7 +16,7 @@ import { PRESETS } from "./presets";
 import { resolveParams } from "./presets/params";
 import { hashString } from "./rng";
 import { beatPeriod, buildTimeline } from "./timeline";
-import { beatPulse, clamp, closingWindow, TITLE_CARD_S, titleWindow, visibleLines } from "./timing";
+import { beatPulse, clamp, closingWindow, lyricScrim, TITLE_CARD_S, titleWindow, visibleLines } from "./timing";
 import { transitionLayout } from "./transitions";
 import { LyricLayer, LyricScrim } from "./LyricLayer";
 import { barsPerShot, framingFor, holdFirstShot, planShots, type Shot } from "./scenes/direction";
@@ -256,7 +256,9 @@ export const MusicVideo = ({ analysis, lyrics, plan: planProp, storyboard, meta,
   const titleOpen = !titleAtStart ? 0 : showLyrics ? titleWindow(lyrics) : TITLE_CARD_S;
   const titleClose = showLyrics ? (titleAtEnd ? closingWindow(lyrics, durationInFrames / fps) : 0) : titleAtStart || titleAtEnd ? TITLE_CARD_S : 0;
   const lineSection = (k: number) => sections[timeline.musicalSectionAt(lyrics!.lines[k].start)] ?? sections[idx];
-  const lines = showLyrics ? visibleLines(lyrics!, t, (k) => (lineSection(k).style.lyric_animation ?? "pop") !== "dotDissolve", settings.lyric_fade ?? "gentle") : [];
+  const fadesOut = (k: number) => (lineSection(k).style.lyric_animation ?? "pop") !== "dotDissolve";
+  const lines = showLyrics ? visibleLines(lyrics!, t, fadesOut, settings.lyric_fade ?? "gentle") : [];
+  const scrim = showLyrics ? lyricScrim(lyrics!, t, fadesOut, settings.lyric_fade ?? "gentle") : null;
 
   return (
     <AbsoluteFill style={{ backgroundColor: background(palette), overflow: "hidden" }}>
@@ -272,7 +274,7 @@ export const MusicVideo = ({ analysis, lyrics, plan: planProp, storyboard, meta,
         </>
       )}
 
-      {lines.length > 0 && <LyricScrim palette={lineSection(lines[lines.length - 1].index).palette} opacity={Math.max(...lines.map((l) => l.opacity))} />}
+      {scrim && <LyricScrim palette={lineSection(scrim.index).palette} opacity={scrim.opacity} />}
       {lines.map((l) => {
         const sec = lineSection(l.index);
         return (
