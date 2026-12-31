@@ -24,7 +24,7 @@ from mvm import scene as scene_builder  # noqa: E402
 BUILD_SHARE = 0.15  # of the progress bar; frames take the rest
 ENCODE_SHARE = 0.03
 # Samples per pixel (preview clips and stills, full video) and whether light is traced for real.
-QUALITY = {"fast": (12, 24, False), "standard": (24, 64, False), "film": (32, 64, True)}
+QUALITY = {"fast": (8, 12, False), "standard": (24, 64, False), "film": (32, 64, True)}
 
 
 def emit(obj: dict) -> None:
@@ -58,10 +58,15 @@ def setup_render(scene, preview: bool, quality: str = "standard") -> None:
     # MVM_SAMPLES overrides the quality: fewer samples render faster and look noisier.
     samples = int(os.environ.get("MVM_SAMPLES", draft if preview else full))
     for o in scene.objects:
-        if o.get("mvm_hair") == "hair":
-            o.visible_shadow = traced
-        elif o.get("mvm_hair") == "hairshade":
+        kind = o.get("mvm_hair")
+        if kind == "hair":
+            o.hide_render, o.visible_shadow = quality == "fast", traced
+        elif kind == "hairdraft":
+            o.hide_render, o.visible_shadow = quality != "fast", False
+        elif kind == "hairshade":
             o.hide_render, o.visible_camera = traced, False
+    # Rounding everyone's skin and clothes off again for every frame takes longer than drawing them, so drafts leave it out.
+    scene.render.use_simplify, scene.render.simplify_subdivision_render = quality == "fast", 0
     if traced:
         scene.render.engine = "CYCLES"
         c = scene.cycles

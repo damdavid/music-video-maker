@@ -32,11 +32,19 @@ def _total(quality="standard", analysis=None, board=None, clip=None, kind="film"
 
 def test_every_frame_is_counted_once_whatever_the_sections_do():
     for cuts in ((0, 50, 200), (0, 200), (3, 50, 120, 190), (0, 50, 50, 200)):
-        assert sum(s.frames for s in estimate.work("film", "fast", _project(), _analysis(cuts=cuts), None)) == 6000
-    assert sum(s.frames for s in estimate.work("film", "fast", _project(), _analysis(), None, 15)) == 450
-    assert sum(s.frames for s in estimate.work("film", "fast", _project(), _analysis(duration=9, cuts=(0, 9)), None, 15)) == 270
+        assert sum(s.frames for s in estimate.work("film", "standard", _project(), _analysis(cuts=cuts), None)) == 6000
+    assert sum(s.frames for s in estimate.work("film", "standard", _project(), _analysis(), None, 15)) == 450
+    assert sum(s.frames for s in estimate.work("film", "standard", _project(), _analysis(duration=9, cuts=(0, 9)), None, 15)) == 270
     # A clip across a cut costs what those two scenes do.
-    assert [s.frames for s in estimate.work("film", "fast", _project(), _analysis(), None, 30, 40)] == [300, 600]
+    assert [s.frames for s in estimate.work("film", "standard", _project(), _analysis(), None, 30, 40)] == [300, 600]
+
+
+def test_drafts_run_at_24_frames_a_second_and_the_rest_at_the_projects_own():
+    frames = lambda kind, quality, **s: sum(x.frames for x in estimate.work(kind, estimate.quality_of(kind, quality), _project(**s), _analysis(), None))
+    for kind in ("film", "drawn3d"):
+        assert [frames(kind, q) for q in estimate.QUALITIES] == [200 * 24, 200 * 30, 200 * 30]
+    assert frames("remotion", "fast") == 200 * 30  # it has no qualities
+    assert estimate.frame_rate("film", "fast", 12) == 12
 
 
 def test_length_quality_size_and_people_all_cost_time():
@@ -223,8 +231,8 @@ def test_timing_a_few_frames(api, monkeypatch):
     assert _measured(client, pid)["state"] == "done"
     rows = {q["quality"]: q for q in client.get(f"/projects/{pid}/render/estimate").json()["qualities"]}
     assert {k: v["basis"] for k, v in rows.items()} == {"fast": "sample", "standard": "other_quality", "film": "sample"}
-    for q in ("fast", "film"):  # 4 seconds a frame, 6000 frames
-        assert rows[q]["video"]["likely"] == pytest.approx(24000, rel=0.05)
+    for q, frames in (("fast", 4800), ("film", 6000)):  # 4 seconds a frame
+        assert rows[q]["video"]["likely"] == pytest.approx(4 * frames, rel=0.05)
     assert not list((tmp / pid / "out").glob(".*sample*"))
 
 

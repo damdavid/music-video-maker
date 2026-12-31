@@ -75,6 +75,11 @@ def test_render_route_hands_blender_the_audio_file_and_the_renderer(tmp_path, mo
     assert client.post(f"/projects/{pid}/render").status_code == 202
     assert seen["props"]["settings"]["renderer"] == "blender"
     assert seen["props"]["audioPath"] == str(tmp_path / pid / "audio.mp3")
+    assert seen["props"]["settings"]["fps"] == 30
+    client.put(f"/projects/{pid}/settings", json=Settings(renderer="blender", quality="fast").model_dump())
+    client.post(f"/projects/{pid}/render")
+    assert seen["props"]["settings"]["fps"] == 24
+    assert client.get(f"/projects/{pid}").json()["settings"]["fps"] == 30  # the project keeps its own
 
 
 ANALYSIS = {
