@@ -148,10 +148,25 @@ def test_the_countdown_moves_between_frames_and_never_goes_below_zero():
     now[0] = 400.0  # a slow first start says nothing about the frames
     c.frame(1)
     assert c.left() == pytest.approx(99)
-    now[0] = 410.0
-    assert c.left() == pytest.approx(89) and c.elapsed() == 410
-    now[0] = 9999.0
+    now[0] = 403.0
+    assert c.left() == pytest.approx(96) and c.elapsed() == 403
+    now[0] = 9999.0  # stuck: it is no nearer the end than one late frame
+    assert c.left() == pytest.approx(94)
+    c.frame(100)
     assert c.left() == 0
+
+
+def test_the_countdown_leaves_out_what_an_earlier_run_finished():
+    now = [0.0]
+    c = estimate.Countdown([estimate.Span(100, 0, 1.0)], 1.0, "none", clock=lambda: now[0])
+    c.frame(1)
+    now[0] = 5000.0  # frozen, and started again
+    c.resume(60)
+    assert c.left() == 40
+    c.frame(61)
+    now[0] = 5010.0
+    c.frame(71)
+    assert c.left() == pytest.approx(29) and c.elapsed() == 5010
 
 
 # ------------------------------------------------------------------ the routes

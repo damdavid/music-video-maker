@@ -37,7 +37,7 @@ def _wait(client, pid, timeout=10):
     end = time.time() + timeout
     while time.time() < end:
         st = client.get(f"/projects/{pid}/render").json()
-        if st["state"] in ("done", "error"):
+        if st["state"] in ("done", "error", "cancelled"):
             return st
         time.sleep(0.05)
     raise AssertionError("render did not finish")
@@ -192,3 +192,111 @@ def test_an_unexpected_failure_kills_the_renderer(api, monkeypatch):
             return
         time.sleep(0.05)
     raise AssertionError("renderer still running")
+
+
+# ------------------------------------------------------------------ renders that freeze, and stopping one
+
+# Films 3 stretches of 10 frames, keeping them beside the output as blender/render.py does; `FREEZE` says when it hangs.
+FAKE_FILM = """
+import json, pathlib, sys, time
+a = sys.argv
+out = pathlib.Path(a[a.index("--out") + 1])
+kept = pathlib.Path(str(out) + ".parts"); kept.mkdir(exist_ok=True)
+say = lambda **e: print(json.dumps(e), flush=True)
+runs = kept.parent / "runs"
+runs.write_text((runs.read_text() if runs.exists() else "") + ("careful " if "--careful" in a else "plain "))
+n = len(list(kept.iterdir()))
+if n: say(type="kept", frames=n * 10, resumed=True)
+for k in range(n, 3):
+    say(type="stage", stage="rendering", progress=(k + 1) / 4, frame=k * 10 + 5)
+    if FREEZE: time.sleep(60)
+    (kept / str(k)).write_text(""); say(type="kept", frames=(k + 1) * 10)
+out.write_text("whole")
+[p.unlink() for p in kept.iterdir()]; kept.rmdir()
+say(type="done", width=2, height=1, fps=30)
+"""
+
+
+@pytest.fixture
+def film(api, monkeypatch):
+    client, pid, tmp = api
+    settings = client.get(f"/projects/{pid}").json()["settings"]
+    client.put(f"/projects/{pid}/settings", json={**settings, "renderer": "blender"})
+    for name, value in {"WATCH_S": 0.05, "STALLED_S": 0.2, "FROZEN_S": 1.0, "IDLE_SHARE": 0.2}.items():
+        monkeypatch.setattr(render, name, value)
+
+    def use(freeze):
+        script = tmp / "fake_film.py"
+        script.write_text(FAKE_FILM.replace("FREEZE", freeze))
+        monkeypatch.setattr(render, "render_command", lambda props, out, *_: [sys.executable, str(script), "--props", str(props), "--out", str(out)])
+
+    return client, pid, tmp / pid / "out", use
+
+
+def test_a_frozen_film_is_restarted_and_carries_on(film):
+    client, pid, out, use = film
+    use('k == 1 and "--careful" not in a')
+    client.post(f"/projects/{pid}/render")
+    end, stalled = time.time() + 5, False
+    while time.time() < end and not stalled:
+        stalled = client.get(f"/projects/{pid}/render").json()["stalled"]
+    final = _wait(client, pid)
+    assert stalled and final["state"] == "done" and final["restarts"] == 1 and not final["stalled"]
+    assert (out / "runs").read_text() == "plain careful " and (out / "video.mp4").read_text() == "whole"
+    assert not (out.parent.parent / ".render_times.json").exists()  # it says nothing about this computer's speed
+
+
+def test_a_film_that_keeps_freezing_gives_up_but_keeps_what_it_has(film, monkeypatch):
+    client, pid, out, use = film
+    monkeypatch.setattr(render, "RESTARTS", 1)
+    use("k == 1")
+    client.post(f"/projects/{pid}/render")
+    final = _wait(client, pid)
+    assert final["state"] == "error" and "froze" in final["error"] and final["kept"] == pytest.approx(10 / 30)
+    use("False")
+    client.post(f"/projects/{pid}/render")
+    assert _wait(client, pid)["state"] == "done"
+
+
+def test_a_busy_renderer_that_says_nothing_is_left_alone(film, monkeypatch):
+    client, pid, out, use = film
+    use("sum(range(10**8)) < 0")  # works for a while without a word
+    monkeypatch.setattr(render, "_work_done", lambda _: time.monotonic())
+    client.post(f"/projects/{pid}/render")
+    final = _wait(client, pid, 40)
+    assert final["state"] == "done" and final["restarts"] == 0
+
+
+def test_cancelling_stops_the_renderer_and_keeps_the_last_video(film):
+    client, pid, out, use = film
+    assert client.post(f"/projects/{pid}/render/cancel").status_code == 404
+    out.mkdir(exist_ok=True)
+    (out / "video.mp4").write_text("the last one")
+    use("k == 1")
+    client.post(f"/projects/{pid}/render")
+    end = time.time() + 5
+    while time.time() < end and not client.get(f"/projects/{pid}/render").json()["kept"]:
+        time.sleep(0.02)
+    stopped = client.post(f"/projects/{pid}/render/cancel").json()
+    assert stopped["state"] == "cancelled" and stopped["error"] is None and stopped["kept"] > 0
+    assert render.JOBS[pid].proc.poll() is not None
+    assert (out / "video.mp4").read_text() == "the last one" and not list(out.glob(".props-*"))
+    assert client.post(f"/projects/{pid}/render/cancel").json()["state"] == "cancelled"  # twice does no harm
+    use("False")
+    client.post(f"/projects/{pid}/render")
+    assert _wait(client, pid)["state"] == "done" and (out / "video.mp4").read_text() == "whole"
+
+
+def test_the_renderers_helpers_are_stopped_with_it():
+    import subprocess
+
+    nested = f"import subprocess, sys, time; p = subprocess.Popen(['{sys.executable}', '-c', 'import time; time.sleep(60)']); print(p.pid, flush=True); time.sleep(60)"
+    proc = subprocess.Popen([sys.executable, "-c", nested], stdout=subprocess.PIPE, text=True)
+    child = int(proc.stdout.readline())
+    assert render._work_done(proc.pid) is not None
+    render._kill(proc)
+    proc.wait()
+    end = time.time() + 5
+    while time.time() < end and any(p == child and "defunct" not in name for p, _, _, name in render._processes()):
+        time.sleep(0.05)
+    assert all(p != child or "defunct" in name for p, _, _, name in render._processes())

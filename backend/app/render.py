@@ -3,12 +3,13 @@
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from app import estimate, jobs, pictures
@@ -20,6 +21,12 @@ MAC_BLENDER = "/Applications/Blender.app/Contents/MacOS/Blender"
 # Headless Chrome fetches the audio from here, so it must be the backend's own address, not the Vite proxy's.
 BACKEND_URL = os.environ.get("MUSIC_VIDEO_MAKER_BACKEND_URL", "http://127.0.0.1:8000")
 ERROR_TAIL_LINES = 12
+# A renderer is idle while it neither reports anything nor uses more than this share of one processor core.
+IDLE_SHARE = 0.01
+WATCH_S = 5  # how often to look
+STALLED_S = 60  # idle this long, the page says so
+FROZEN_S = 180  # idle this long, it is started again (later if its frames take long)
+RESTARTS = 3  # without finishing anything in between
 SAMPLE_BUDGET_S = 60  # stop starting new scenes after this; the first may take longer
 SAMPLE_TIMEOUT_S = 1800
 
@@ -42,16 +49,35 @@ class RenderJob:
     begin: float = 0.0
     countdown: estimate.Countdown | None = None
     elapsed: float = 0.0
+    kept: int = 0  # finished frames that another run needn't film again
+    restarts: int = 0
+    resumed: bool = False
+    stalled: bool = False
+    frozen: bool = False
+    cancelled: bool = False
+    finished: bool = False
+    heard: float = 0.0  # when the renderer last said anything
+    framed: float | None = None  # when it last finished a frame
+    longest: float = 0.0  # between two frames
+    rate: int = 30
+    proc: subprocess.Popen | None = None
+    ended: threading.Event = field(default_factory=threading.Event)
+
+    @property
+    def writing(self) -> Path:
+        """Where the video is made; it replaces the last one only when it is whole."""
+        return self.output.with_name(f".new-{self.output.name}")
 
     @property
     def active(self) -> bool:
-        return self.state not in ("done", "error")
+        return self.state not in ("done", "error", "cancelled")
 
     def status(self) -> RenderStatus:
         running = self.countdown if self.active else None
         return RenderStatus(
             state=self.state, progress=self.progress, clip=self.clip, start=self.begin, error=self.error, width=self.width, height=self.height, fps=self.fps,
             elapsed=running.elapsed() if running else self.elapsed, remaining=running.left() if running else None,
+            stalled=self.stalled and self.active, restarts=self.restarts, kept=self.kept / self.rate,
         )
 
 
@@ -102,34 +128,106 @@ def render_command(props_path: Path, out: Path, seconds: float | None, renderer:
 
 
 def _apply(job: RenderJob, event: dict) -> None:
+    now = time.monotonic()
     if event.get("type") == "stage":
         job.state = event["stage"]
         job.progress = max(job.progress, min(float(event["progress"]), 0.999))
-        if job.countdown and "frame" in event:
-            job.countdown.frame(int(event["frame"]))
+        if "frame" in event:
+            if job.framed is not None:
+                job.longest = max(job.longest, now - job.framed)
+            job.framed = now
+            if job.countdown:
+                job.countdown.frame(int(event["frame"]))
+    elif event.get("type") == "kept":
+        job.kept = int(event["frames"])
+        if event.get("resumed"):
+            job.resumed = True
+            if job.countdown:
+                job.countdown.resume(job.kept)
     elif event.get("type") == "done":
-        job.state, job.progress = "done", 1.0
+        job.finished = True  # not "done" yet: the file still has to be put in place
         job.width, job.height, job.fps = event.get("width"), event.get("height"), event.get("fps")
     elif event.get("type") == "error":
         job.state, job.error = "error", event.get("message", "render failed")
+    job.heard = now
 
 
-def _run(job: RenderJob, props: dict, seconds: float | None, on_done: Callable[[float], None] | None = None) -> None:
-    out_dir = job.output.parent
-    props_path = out_dir / f".props-{job.output.stem}.json"
-    log_path = out_dir / "render.log"
+def _processes() -> list[tuple[int, int, float, str]] | None:
+    """Every process: its id, its parent's, the processor seconds it has used, and its program. None where `ps` can't say."""
+    try:
+        listing = subprocess.run(["ps", "-axo", "pid=,ppid=,time=,comm="], capture_output=True, text=True, timeout=10, check=True).stdout
+        rows = []
+        for line in listing.splitlines():
+            pid, parent, used, program = line.split(None, 3)
+            days, _, clock = used.rpartition("-")
+            total = float(days or 0) * 24
+            for i, part in enumerate(clock.split(":")):
+                total = total * (60 if i or not days else 1) + float(part)
+            rows.append((int(pid), int(parent), total, program))
+        return rows
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def _family(pid: int, rows: list[tuple[int, int, float, str]]) -> set[int]:
+    family, grew = {pid}, True
+    while grew:
+        more = {p for p, parent, _, _ in rows if parent in family} - family
+        family, grew = family | more, bool(more)
+    return family
+
+
+def _work_done(pid: int) -> float | None:
+    """Processor seconds used by a renderer, its helpers, and macOS preparing graphics programs, which can keep it waiting for minutes."""
+    rows = _processes()
+    if rows is None:
+        return None
+    family = _family(pid, rows)
+    return sum(used for p, _, used, program in rows if p in family or "MTLCompilerService" in program)
+
+
+def _kill(proc: subprocess.Popen) -> None:
+    if proc.poll() is not None:
+        return
+    family = _family(proc.pid, _processes() or [])
+    proc.kill()
+    for pid in family - {proc.pid}:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass  # it went with its parent
+
+
+def _watch(job: RenderJob, proc: subprocess.Popen, over: threading.Event, restart: bool) -> None:
+    """Notices a renderer that says nothing and does nothing. One that `restart` allows is stopped, for _run to start again."""
+    since, work = time.monotonic(), _work_done(proc.pid)
+    while not over.wait(WATCH_S):
+        now, used = time.monotonic(), _work_done(proc.pid)
+        if used is None or work is None or job.heard > since or used < work or used - work > IDLE_SHARE * (now - since) + 0.5:
+            since, work, job.stalled = now, used, False
+            continue
+        job.stalled = now - since >= STALLED_S
+        if restart and now - since >= max(FROZEN_S, 8 * job.longest):
+            job.frozen = True
+            _kill(proc)
+            return
+
+
+def _attempt(job: RenderJob, props_path: Path, log_path: Path, seconds: float | None, renderer: str) -> int:
+    """Runs the renderer once, to its end or until it is stopped."""
+    job.frozen, job.framed, job.heard = False, None, time.monotonic()
+    over = threading.Event()
     proc: subprocess.Popen | None = None
     try:
-        props_path.write_text(json.dumps(props))
-        with log_path.open("w") as log:
-            renderer = props.get("settings", {}).get("renderer", "remotion")
-            proc = subprocess.Popen(
-                render_command(props_path, job.output, seconds, renderer, job.begin),
-                cwd=BLENDER_DIR if renderer == "blender" else VIDEO_DIR,
-                stdout=subprocess.PIPE,
-                stderr=log,
-                text=True,
+        with log_path.open("a") as log:
+            cmd = render_command(props_path, job.writing, seconds, renderer, job.begin)
+            job.proc = proc = subprocess.Popen(
+                [*cmd, "--careful", "1"] if job.restarts else cmd,
+                cwd=BLENDER_DIR if renderer == "blender" else VIDEO_DIR, stdout=subprocess.PIPE, stderr=log, text=True,
             )
+            if job.cancelled:  # asked for before there was anything to stop
+                _kill(proc)
+            threading.Thread(target=_watch, args=(job, proc, over, renderer == "blender"), daemon=True).start()
             assert proc.stdout is not None
             for line in proc.stdout:
                 try:
@@ -138,23 +236,68 @@ def _run(job: RenderJob, props: dict, seconds: float | None, on_done: Callable[[
                         _apply(job, event)
                 except (KeyError, TypeError, ValueError):
                     continue  # stray non-protocol output
-            code = proc.wait()
-        if job.state != "done" and job.error is None:
+            return proc.wait()
+    finally:
+        over.set()
+        job.stalled = False
+        if proc is not None and proc.poll() is None:
+            _kill(proc)
+            proc.wait()
+
+
+def _run(job: RenderJob, props: dict, seconds: float | None, on_done: Callable[[float], None] | None = None) -> None:
+    out_dir = job.output.parent
+    props_path = out_dir / f".props-{job.output.stem}.json"
+    log_path = out_dir / "render.log"
+    renderer = props.get("settings", {}).get("renderer", "remotion")
+    try:
+        props_path.write_text(json.dumps(props))
+        log_path.write_text("")
+        tries, reached = 0, 0
+        while True:
+            code = _attempt(job, props_path, log_path, seconds, renderer)
+            if not job.frozen or job.cancelled or job.finished:
+                break
+            tries, reached = (1 if job.kept > reached else tries + 1), job.kept
+            if tries > RESTARTS:
+                job.state, job.error = "error", f"Blender froze {tries} times at the same place"
+                break
+            job.restarts += 1
+        if job.finished and job.error is None:
+            if not job.writing.exists():
+                job.state, job.error = "error", "renderer reported success but wrote no file"
+            else:
+                os.replace(job.writing, job.output)
+                job.elapsed = job.countdown.elapsed() if job.countdown else 0.0
+                job.kept = 0
+                if on_done and not job.resumed and not job.restarts:  # a render that was interrupted says little about the computer's speed
+                    on_done(job.elapsed)
+                job.state, job.progress = "done", 1.0
+        elif job.cancelled:
+            job.state, job.error = "cancelled", None
+        elif job.error is None:
             tail = "\n".join(log_path.read_text().splitlines()[-ERROR_TAIL_LINES:])
             job.state, job.error = "error", f"renderer exited with code {code}" + (f": {tail}" if tail else "")
-        elif job.state == "done" and not job.output.exists():
-            job.state, job.error = "error", "renderer reported success but wrote no file"
-        if job.countdown:
-            job.elapsed = job.countdown.elapsed()
-        if job.state == "done" and on_done:
-            on_done(job.elapsed)
     except Exception as e:  # keep the job inspectable rather than dying silently in the thread
         job.state, job.error = "error", f"{type(e).__name__}: {e}"
     finally:
-        if proc is not None and proc.poll() is None:
-            proc.kill()
-            proc.wait()
+        if job.countdown and job.state != "done":
+            job.elapsed = job.countdown.elapsed()
         props_path.unlink(missing_ok=True)
+        for left in out_dir.glob(f"{job.writing.name}*"):  # half-written files; the folder of finished stretches stays
+            if left.is_file():
+                left.unlink()
+        job.ended.set()
+
+
+def cancel(project_id: str) -> RenderJob | None:
+    job = JOBS.get(project_id)
+    if job and job.active:
+        job.cancelled = True
+        if job.proc:
+            _kill(job.proc)
+        job.ended.wait(5)
+    return job
 
 
 def start(project_id: str, out_dir: Path, props: dict, seconds: float | None, countdown: estimate.Countdown | None = None, on_done: Callable[[float], None] | None = None, begin: float = 0.0) -> RenderJob:
@@ -164,8 +307,9 @@ def start(project_id: str, out_dir: Path, props: dict, seconds: float | None, co
             raise RenderBusy("another job is in progress")  # renders and the analysis pipeline each saturate the CPU
         out_dir.mkdir(exist_ok=True)
         clip = seconds is not None
-        job = RenderJob(project_id=project_id, output=out_dir / ("preview.mp4" if clip else "video.mp4"), clip=clip, begin=begin if clip else 0.0, countdown=countdown)
-        job.output.unlink(missing_ok=True)
+        job = RenderJob(project_id=project_id, output=out_dir / ("preview.mp4" if clip else "video.mp4"), clip=clip, begin=begin if clip else 0.0, countdown=countdown, rate=props.get("settings", {}).get("fps") or 30)
+        for left in out_dir.glob(f"{job.output.name}.part[0-9]*.mp4"):  # what interrupted renders used to leave behind
+            left.unlink()
         JOBS[project_id] = job
     threading.Thread(target=_run, args=(job, props, seconds, on_done), daemon=True).start()
     return job
