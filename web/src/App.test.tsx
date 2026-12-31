@@ -190,6 +190,46 @@ test("a character's build and looks can be chosen, and put back to natural", asy
   expect(lead()).toMatchObject({ weight: null, freckles: 0.6 });
 });
 
+const span = (low: number, high: number) => ({ low, likely: (low + high) / 2, high });
+const estimated = (basis: string, k = 1) => ({
+  machine: "Test chip, 8 cores, 16 GB memory",
+  qualities: ["fast", "standard", "film"].map((quality, i) => ({ quality, basis, video: span(3600 * (i + 1) * k, 7200 * (i + 1) * k), clip: span(60, 120) })),
+  measuring: null,
+});
+
+test("the render step says how long each quality should take, and timing frames sharpens it", async () => {
+  const url = "GET /api/projects/p1/render/estimate?clip=15";
+  answers[url] = estimated("none");
+  await click("Night Drive");
+  await click("Render");
+  await settle(1000);
+  expect(host.textContent).toContain("2 h to 4 h"); // standard, the chosen one
+  expect(host.textContent).toContain("3 h to 6 h"); // film
+  expect(host.textContent).toContain("Test chip, 8 cores");
+  expect(host.textContent).toContain("Only a rough guess");
+  answers["POST /api/projects/p1/render/estimate"] = { state: "running", stage: "timing frames", progress: 0.3 };
+  answers[url] = { ...estimated("none"), measuring: { state: "running", stage: "timing frames", progress: 0.5 } };
+  await click("Time a few frames");
+  expect(host.textContent).toContain("timing frames");
+  expect(button("Render the video").disabled).toBe(true);
+  answers[url] = { ...estimated("sample", 0.5), measuring: { state: "done", stage: "done", progress: 1 } };
+  await settle(3000);
+  expect(host.textContent).toContain("1 h to 2 h");
+  expect(host.textContent).toContain("Based on frames timed on this computer");
+  expect(button("Render the video").disabled).toBe(false);
+});
+
+test("a running render shows the time left, and works without an estimate", async () => {
+  answers["GET /api/projects/p1/render"] = { state: "rendering", progress: 0.25, elapsed: 1500, remaining: 4800 };
+  await click("Night Drive");
+  await click("Render");
+  await settle(1000);
+  expect(host.textContent).toContain("About 1 h 20 min left, 25 min so far");
+  answers["GET /api/projects/p1/render"] = { state: "done", progress: 1, elapsed: 6300 };
+  await settle(2000);
+  expect(host.textContent).toContain("Done in 1 h 45 min");
+});
+
 test("without a key, the photo button says what it needs and offers to add it", async () => {
   await click("Night Drive");
   await click("Cast (");

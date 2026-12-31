@@ -523,3 +523,28 @@ class RenderStatus(BaseModel):
     width: int | None = None
     height: int | None = None
     fps: int | None = None
+    elapsed: float = Field(default=0, ge=0, description="Seconds since the render began")
+    remaining: float | None = Field(default=None, ge=0, description="Seconds it should still take, while it runs")
+
+
+class TimeRange(BaseModel):
+    """Seconds."""
+
+    low: float = Field(ge=0)
+    likely: float = Field(ge=0)
+    high: float = Field(ge=0)
+
+
+class QualityEstimate(BaseModel):
+    """How long a render at one quality should take."""
+
+    quality: Quality | None = Field(description="None for the renderers that have only one")
+    basis: Literal["render", "sample", "clip", "other_quality", "none"] = Field(description="Where this computer's speed is known from")
+    video: TimeRange
+    clip: TimeRange
+
+
+class RenderEstimate(BaseModel):
+    machine: str
+    qualities: list[QualityEstimate]
+    measuring: ProcessStatus | None = None

@@ -11,3 +11,17 @@ export const fmtClock = (seconds: number): string => {
 };
 
 export const fmtRange = (start: number, end: number): string => `${fmtTime(start)}–${fmtTime(end)}`;
+
+/** How long something takes, for people: "40 s", "12 min", "2 h 40 min". Long ones are rounded, since they are never exact. */
+export const fmtDuration = (seconds: number): string => {
+  if (seconds < 55) return `${Math.max(5, Math.round(seconds / 5) * 5)} s`;
+  const m = seconds < 1200 ? Math.max(1, Math.round(seconds / 60)) : seconds < 7200 ? Math.round(seconds / 300) * 5 : Math.round(seconds / 600) * 10;
+  if (m < 60) return `${m} min`;
+  if (m >= 600) return `${Math.round(m / 60)} h`;
+  return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
+};
+
+export const fmtDurationRange = (low: number, high: number): string => {
+  const [a, b] = [fmtDuration(low), fmtDuration(high)];
+  return a === b ? `about ${a}` : `${a} to ${b}`;
+};

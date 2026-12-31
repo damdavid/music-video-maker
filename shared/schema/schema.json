@@ -778,6 +778,27 @@
           ],
           "default": null,
           "title": "Fps"
+        },
+        "elapsed": {
+          "default": 0,
+          "description": "Seconds since the render began",
+          "minimum": 0,
+          "title": "Elapsed",
+          "type": "number"
+        },
+        "remaining": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Seconds it should still take, while it runs",
+          "title": "Remaining"
         }
       },
       "required": [
@@ -785,6 +806,156 @@
         "progress"
       ],
       "title": "RenderStatus",
+      "type": "object"
+    },
+    "ProcessStatus": {
+      "properties": {
+        "state": {
+          "enum": [
+            "queued",
+            "running",
+            "done",
+            "error"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "stage": {
+          "title": "Stage",
+          "type": "string"
+        },
+        "progress": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Progress",
+          "type": "number"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        }
+      },
+      "required": [
+        "state",
+        "stage",
+        "progress"
+      ],
+      "title": "ProcessStatus",
+      "type": "object"
+    },
+    "QualityEstimate": {
+      "description": "How long a render at one quality should take.",
+      "properties": {
+        "quality": {
+          "anyOf": [
+            {
+              "enum": [
+                "fast",
+                "standard",
+                "film"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "None for the renderers that have only one",
+          "title": "Quality"
+        },
+        "basis": {
+          "description": "Where this computer's speed is known from",
+          "enum": [
+            "render",
+            "sample",
+            "clip",
+            "other_quality",
+            "none"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "video": {
+          "$ref": "#/$defs/TimeRange"
+        },
+        "clip": {
+          "$ref": "#/$defs/TimeRange"
+        }
+      },
+      "required": [
+        "quality",
+        "basis",
+        "video",
+        "clip"
+      ],
+      "title": "QualityEstimate",
+      "type": "object"
+    },
+    "TimeRange": {
+      "description": "Seconds.",
+      "properties": {
+        "low": {
+          "minimum": 0,
+          "title": "Low",
+          "type": "number"
+        },
+        "likely": {
+          "minimum": 0,
+          "title": "Likely",
+          "type": "number"
+        },
+        "high": {
+          "minimum": 0,
+          "title": "High",
+          "type": "number"
+        }
+      },
+      "required": [
+        "low",
+        "likely",
+        "high"
+      ],
+      "title": "TimeRange",
+      "type": "object"
+    },
+    "RenderEstimate": {
+      "properties": {
+        "machine": {
+          "title": "Machine",
+          "type": "string"
+        },
+        "qualities": {
+          "items": {
+            "$ref": "#/$defs/QualityEstimate"
+          },
+          "title": "Qualities",
+          "type": "array"
+        },
+        "measuring": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProcessStatus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "machine",
+        "qualities"
+      ],
+      "title": "RenderEstimate",
       "type": "object"
     },
     "RealismStatus": {
@@ -893,49 +1064,6 @@
         "has_video"
       ],
       "title": "ProjectSummary",
-      "type": "object"
-    },
-    "ProcessStatus": {
-      "properties": {
-        "state": {
-          "enum": [
-            "queued",
-            "running",
-            "done",
-            "error"
-          ],
-          "title": "State",
-          "type": "string"
-        },
-        "stage": {
-          "title": "Stage",
-          "type": "string"
-        },
-        "progress": {
-          "maximum": 1,
-          "minimum": 0,
-          "title": "Progress",
-          "type": "number"
-        },
-        "error": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Error"
-        }
-      },
-      "required": [
-        "state",
-        "stage",
-        "progress"
-      ],
-      "title": "ProcessStatus",
       "type": "object"
     },
     "Character": {

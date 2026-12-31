@@ -1,5 +1,6 @@
 // Renders the MusicVideo composition to MP4 and reports progress as JSON lines on stdout.
-// Usage: node render.mjs --props props.json --out video.mp4 [--seconds N]
+// Usage: node render.mjs --props props.json --out video.mp4 [--seconds N] [--sample SECONDS]
+// --sample makes no video: it times two short stretches of frames, for backend/app/estimate.py.
 import { bundle } from "@remotion/bundler";
 import { renderMedia, selectComposition } from "@remotion/renderer";
 import fs from "node:fs";
@@ -16,6 +17,27 @@ function arg(name) {
 
 // Bundling is a fixed-cost prefix, so it takes the first slice of the progress bar.
 const BUNDLE_SHARE = 0.1;
+const SAMPLE_FRAMES = 150;
+const WARM_UP = 30; // opening the browser and loading the song are not frame time
+
+async function sample(composition, serveUrl, inputProps, out) {
+  const spots = composition.durationInFrames > 4 * SAMPLE_FRAMES ? [0.3, 0.7] : [0];
+  for (const [n, spot] of spots.entries()) {
+    const from = Math.round(composition.durationInFrames * spot);
+    const to = Math.min(composition.durationInFrames, from + SAMPLE_FRAMES) - 1;
+    let first = null, last = null;
+    await renderMedia({
+      composition, serveUrl, codec: "h264", outputLocation: out, inputProps, frameRange: [from, to],
+      onProgress: ({ renderedFrames }) => {
+        const at = { frame: renderedFrames, ms: performance.now() };
+        if (!first && renderedFrames >= Math.min(WARM_UP, (to - from) / 2)) first = at;
+        if (first && renderedFrames > (last ?? first).frame) last = at;
+      },
+    });
+    if (last) emit({ type: "sample", section: n, quality: null, frames: Array.from({ length: last.frame - first.frame }, (_, i) => from + i), seconds: [(last.ms - first.ms) / 1000] });
+    emit({ type: "stage", stage: "rendering", progress: BUNDLE_SHARE + (1 - BUNDLE_SHARE) * ((n + 1) / spots.length) });
+  }
+}
 
 async function main() {
   const propsPath = arg("props");
@@ -35,6 +57,10 @@ async function main() {
 
   try {
     const composition = await selectComposition({ serveUrl, id: "MusicVideo", inputProps });
+    if (arg("sample")) {
+      await sample(composition, serveUrl, inputProps, out);
+      return emit({ type: "done" });
+    }
     const frames = seconds ? Math.max(1, Math.min(composition.durationInFrames, Math.round(seconds * composition.fps))) : null;
 
     emit({ type: "stage", stage: "rendering", progress: BUNDLE_SHARE });
@@ -45,8 +71,8 @@ async function main() {
       outputLocation: out,
       inputProps,
       frameRange: frames ? [0, frames - 1] : null,
-      onProgress: ({ progress, stitchStage }) =>
-        emit({ type: "stage", stage: stitchStage === "muxing" ? "encoding" : "rendering", progress: BUNDLE_SHARE + progress * (1 - BUNDLE_SHARE) }),
+      onProgress: ({ progress, stitchStage, renderedFrames }) =>
+        emit({ type: "stage", stage: stitchStage === "muxing" ? "encoding" : "rendering", progress: BUNDLE_SHARE + progress * (1 - BUNDLE_SHARE), ...(renderedFrames > 0 ? { frame: renderedFrames } : {}) }),
     });
 
     emit({ type: "done", out, width: composition.width, height: composition.height, fps: composition.fps });

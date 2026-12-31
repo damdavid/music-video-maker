@@ -114,15 +114,40 @@ export type Error = string | null;
 export type Width = number | null;
 export type Height = number | null;
 export type Fps2 = number | null;
+/**
+ * Seconds since the render began
+ */
+export type Elapsed = number;
+/**
+ * Seconds it should still take, while it runs
+ */
+export type Remaining = number | null;
+export type State1 = "queued" | "running" | "done" | "error";
+export type Stage = string;
+export type Progress1 = number;
+export type Error1 = string | null;
+/**
+ * None for the renderers that have only one
+ */
+export type Quality1 = ("fast" | "standard" | "film") | null;
+/**
+ * Where this computer's speed is known from
+ */
+export type Basis = "render" | "sample" | "clip" | "other_quality" | "none";
+export type Low1 = number;
+export type Likely = number;
+export type High1 = number;
+export type Machine = string;
+export type Qualities = QualityEstimate[];
 export type Ready = boolean;
 /**
  * Blender itself was found
  */
 export type Blender = boolean;
 export type Downloading = boolean;
-export type Stage = string;
-export type Progress1 = number;
-export type Error1 = string | null;
+export type Stage1 = string;
+export type Progress2 = number;
+export type Error2 = string | null;
 export type Id1 = string;
 export type Title1 = string;
 export type Artist1 = string;
@@ -136,10 +161,6 @@ export type HasPlan = boolean;
 export type HasVideo = boolean;
 export type Path = string;
 export type Missing = boolean;
-export type State1 = "queued" | "running" | "done" | "error";
-export type Stage1 = string;
-export type Progress2 = number;
-export type Error2 = string | null;
 export type Id2 = string;
 export type Name = string;
 /**
@@ -1747,6 +1768,50 @@ export interface RenderStatus {
   width?: Width;
   height?: Height;
   fps?: Fps2;
+  elapsed?: Elapsed;
+  remaining?: Remaining;
+}
+/**
+ * This interface was referenced by `Schema`'s JSON-Schema
+ * via the `definition` "ProcessStatus".
+ */
+export interface ProcessStatus {
+  state: State1;
+  stage: Stage;
+  progress: Progress1;
+  error?: Error1;
+}
+/**
+ * How long a render at one quality should take.
+ *
+ * This interface was referenced by `Schema`'s JSON-Schema
+ * via the `definition` "QualityEstimate".
+ */
+export interface QualityEstimate {
+  quality: Quality1;
+  basis: Basis;
+  video: TimeRange;
+  clip: TimeRange;
+}
+/**
+ * Seconds.
+ *
+ * This interface was referenced by `Schema`'s JSON-Schema
+ * via the `definition` "TimeRange".
+ */
+export interface TimeRange {
+  low: Low1;
+  likely: Likely;
+  high: High1;
+}
+/**
+ * This interface was referenced by `Schema`'s JSON-Schema
+ * via the `definition` "RenderEstimate".
+ */
+export interface RenderEstimate {
+  machine: Machine;
+  qualities: Qualities;
+  measuring?: ProcessStatus | null;
 }
 /**
  * Whether the realistic renderer's people, motion and places are on this computer.
@@ -1758,9 +1823,9 @@ export interface RealismStatus {
   ready: Ready;
   blender: Blender;
   downloading?: Downloading;
-  stage?: Stage;
-  progress?: Progress1;
-  error?: Error1;
+  stage?: Stage1;
+  progress?: Progress2;
+  error?: Error2;
 }
 /**
  * This interface was referenced by `Schema`'s JSON-Schema
@@ -1777,16 +1842,6 @@ export interface ProjectSummary {
   has_video: HasVideo;
   path?: Path;
   missing?: Missing;
-}
-/**
- * This interface was referenced by `Schema`'s JSON-Schema
- * via the `definition` "ProcessStatus".
- */
-export interface ProcessStatus {
-  state: State1;
-  stage: Stage1;
-  progress: Progress2;
-  error?: Error2;
 }
 /**
  * This interface was referenced by `Schema`'s JSON-Schema

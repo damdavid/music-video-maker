@@ -1,9 +1,10 @@
 """Renders the project to MP4 with Blender and reports progress as JSON lines on stdout, like video/render.mjs.
 
-Run: blender -b --factory-startup --python blender/render.py -- --props props.json --out video.mp4 [--seconds N] [--still T]
+Run: blender -b --factory-startup --python blender/render.py -- --props props.json --out video.mp4 [--seconds N] [--still T] [--sample SECONDS]
 
 With the realism pack installed (blender/fetch_assets.py) each section is built and rendered on its own and the pieces are
 joined; without it, or with MVM_STYLE=drawn, the simpler drawn world of mvm/scene.py is rendered in one go.
+--sample makes no video: for about that many seconds it times frames of the project's own scenes, for backend/app/estimate.py.
 """
 
 import json
@@ -11,6 +12,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 
 import bpy
 
@@ -102,6 +104,55 @@ def write_video(scene, out: str, on_frame) -> None:
     bpy.app.handlers.render_post.clear()
 
 
+def time_frames(scene, frames: list[int], section: int, build: float, qualities) -> None:
+    """How long these frames take at each quality. The first is made twice and counted once: it also loads the scene into the renderer."""
+    for quality in qualities:
+        setup_render(scene, False, quality)
+        took = []
+        for f in [frames[0], *frames]:
+            start = time.monotonic()
+            scene.frame_set(f)
+            bpy.ops.render.render()
+            took.append(time.monotonic() - start)
+        emit({"type": "sample", "section": section, "quality": quality, "build": round(build, 3), "frames": frames, "seconds": [round(x, 3) for x in took[1:]]})
+
+
+def sample(props: dict, budget: float, drawn: bool) -> None:
+    began = time.monotonic()
+    if drawn:
+        n, _ = scene_builder.build(props, None, lambda *_: None)
+        time_frames(bpy.context.scene, [int(n * x) for x in (0.2, 0.4, 0.6, 0.8)], 0, time.monotonic() - began, ("fast", "standard"))
+        return
+    from mvm.film import Film
+
+    assets.fetch_extras()
+    film = Film(props, None)
+    # Film is timed only when it is chosen, and then in one scene: the first frame of a scene unlike any before it can wait minutes
+    # for the graphics programs to be compiled (the frame time_frames doesn't count).
+    qualities = [q for q in QUALITY if q != "film" or (props.get("settings") or {}).get("quality") == "film"]
+    order = sample_order(len(film.parts))[: 1 if "film" in qualities else None]
+    for n, k in enumerate(order):
+        i, a, b = film.parts[k]
+        assets.place(filmplan.pick_location(film.scene_for(i), film.seed + 101 * i)["id"])  # a download is not render time
+        start = time.monotonic()
+        film.build(k)
+        time_frames(film.scene, [int(a + (b - a) * x) for x in (0.3, 0.75)], i, time.monotonic() - start, qualities)
+        spent = time.monotonic() - began
+        emit({"type": "stage", "stage": "rendering", "progress": min(0.99, max(spent / budget, (n + 1) / len(order)))})
+        if spent * (n + 2) / (n + 1) > budget:  # no time for another
+            return
+
+
+def sample_order(n: int) -> list[int]:
+    """Sections spread over the song, each next one far from those before it."""
+    left, order = set(range(n)), []
+    while left:
+        k = n // 2 if not order else max(sorted(left), key=lambda x: min(abs(x - y) for y in order))
+        left.discard(k)
+        order.append(k)
+    return order
+
+
 def finish(silent: str, out: str, audio: str | None, seconds: float) -> None:
     ffmpeg = shutil.which("ffmpeg")
     if audio and ffmpeg and os.path.exists(audio):
@@ -141,7 +192,7 @@ def render_film(props: dict, out: str, seconds: float | None, still: float | Non
             setup_render(film.scene, seconds is not None, quality)
             piece = f"{out}.part{k:03d}.mp4"
             pieces.append(piece)
-            write_video(film.scene, piece, lambda n, at=at, total=b - a: emit({"type": "stage", "stage": "rendering", "progress": at(0.08 + 0.92 * n / total)}))
+            write_video(film.scene, piece, lambda n, at=at, total=b - a, before=a: emit({"type": "stage", "stage": "rendering", "progress": at(0.08 + 0.92 * n / total), "frame": before + n}))
             done += b - a
         emit({"type": "stage", "stage": "encoding", "progress": 1 - ENCODE_SHARE})
         silent = out + ".silent.mp4"
@@ -176,7 +227,7 @@ def render_drawn(props: dict, out: str, seconds: float | None, still: float | No
         write_still(scene, int(still * fps), out)
         return size
     silent = out + ".silent.mp4"
-    write_video(scene, silent, lambda n: emit({"type": "stage", "stage": "rendering", "progress": BUILD_SHARE + (1 - BUILD_SHARE - ENCODE_SHARE) * n / n_frames}))
+    write_video(scene, silent, lambda n: emit({"type": "stage", "stage": "rendering", "progress": BUILD_SHARE + (1 - BUILD_SHARE - ENCODE_SHARE) * n / n_frames, "frame": n}))
     emit({"type": "stage", "stage": "encoding", "progress": 1 - ENCODE_SHARE})
     finish(silent, out, props.get("audioPath"), n_frames / fps)
     return size
@@ -193,6 +244,10 @@ def main() -> None:
     emit({"type": "stage", "stage": "bundling", "progress": 0})
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     drawn = os.environ.get("MVM_STYLE") == "drawn" or not assets.ready()
+    if arg("sample"):
+        sample(props, float(arg("sample")), drawn)
+        emit({"type": "done"})
+        return
     width, height, fps = (render_drawn if drawn else render_film)(props, out, seconds, still)
     emit({"type": "done", "out": out, "width": width, "height": height, "fps": fps})
 

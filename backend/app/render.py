@@ -6,11 +6,12 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from app import jobs, pictures
+from app import estimate, jobs, pictures
 from app.models import AnalysisData, Lyrics, Project, RealismStatus, RenderStatus, Storyboard, StylePlan
 
 VIDEO_DIR = Path(__file__).resolve().parents[2] / "video"
@@ -19,6 +20,8 @@ MAC_BLENDER = "/Applications/Blender.app/Contents/MacOS/Blender"
 # Headless Chrome fetches the audio from here, so it must be the backend's own address, not the Vite proxy's.
 BACKEND_URL = os.environ.get("MUSIC_VIDEO_MAKER_BACKEND_URL", "http://127.0.0.1:8000")
 ERROR_TAIL_LINES = 12
+SAMPLE_BUDGET_S = 60  # stop starting new scenes after this; the first may take longer
+SAMPLE_TIMEOUT_S = 1800
 
 
 class RenderBusy(RuntimeError):
@@ -36,14 +39,18 @@ class RenderJob:
     width: int | None = None
     height: int | None = None
     fps: int | None = None
+    countdown: estimate.Countdown | None = None
+    elapsed: float = 0.0
 
     @property
     def active(self) -> bool:
         return self.state not in ("done", "error")
 
     def status(self) -> RenderStatus:
+        running = self.countdown if self.active else None
         return RenderStatus(
-            state=self.state, progress=self.progress, clip=self.clip, error=self.error, width=self.width, height=self.height, fps=self.fps
+            state=self.state, progress=self.progress, clip=self.clip, error=self.error, width=self.width, height=self.height, fps=self.fps,
+            elapsed=running.elapsed() if running else self.elapsed, remaining=running.left() if running else None,
         )
 
 
@@ -97,6 +104,8 @@ def _apply(job: RenderJob, event: dict) -> None:
     if event.get("type") == "stage":
         job.state = event["stage"]
         job.progress = max(job.progress, min(float(event["progress"]), 0.999))
+        if job.countdown and "frame" in event:
+            job.countdown.frame(int(event["frame"]))
     elif event.get("type") == "done":
         job.state, job.progress = "done", 1.0
         job.width, job.height, job.fps = event.get("width"), event.get("height"), event.get("fps")
@@ -104,7 +113,7 @@ def _apply(job: RenderJob, event: dict) -> None:
         job.state, job.error = "error", event.get("message", "render failed")
 
 
-def _run(job: RenderJob, props: dict, seconds: float | None) -> None:
+def _run(job: RenderJob, props: dict, seconds: float | None, on_done: Callable[[float], None] | None = None) -> None:
     out_dir = job.output.parent
     props_path = out_dir / f".props-{job.output.stem}.json"
     log_path = out_dir / "render.log"
@@ -134,6 +143,10 @@ def _run(job: RenderJob, props: dict, seconds: float | None) -> None:
             job.state, job.error = "error", f"renderer exited with code {code}" + (f": {tail}" if tail else "")
         elif job.state == "done" and not job.output.exists():
             job.state, job.error = "error", "renderer reported success but wrote no file"
+        if job.countdown:
+            job.elapsed = job.countdown.elapsed()
+        if job.state == "done" and on_done:
+            on_done(job.elapsed)
     except Exception as e:  # keep the job inspectable rather than dying silently in the thread
         job.state, job.error = "error", f"{type(e).__name__}: {e}"
     finally:
@@ -143,21 +156,62 @@ def _run(job: RenderJob, props: dict, seconds: float | None) -> None:
         props_path.unlink(missing_ok=True)
 
 
-def start(project_id: str, out_dir: Path, props: dict, seconds: float | None) -> RenderJob:
+def start(project_id: str, out_dir: Path, props: dict, seconds: float | None, countdown: estimate.Countdown | None = None, on_done: Callable[[float], None] | None = None) -> RenderJob:
+    """`on_done` is told how many seconds a finished render took."""
     with jobs.lock:
         if jobs.any_active():
             raise RenderBusy("another job is in progress")  # renders and the analysis pipeline each saturate the CPU
         out_dir.mkdir(exist_ok=True)
         clip = seconds is not None
-        job = RenderJob(project_id=project_id, output=out_dir / ("preview.mp4" if clip else "video.mp4"), clip=clip)
+        job = RenderJob(project_id=project_id, output=out_dir / ("preview.mp4" if clip else "video.mp4"), clip=clip, countdown=countdown)
         job.output.unlink(missing_ok=True)
         JOBS[project_id] = job
-    threading.Thread(target=_run, args=(job, props, seconds), daemon=True).start()
+    threading.Thread(target=_run, args=(job, props, seconds, on_done), daemon=True).start()
     return job
 
 
 def latest(project_id: str) -> RenderJob | None:
     return JOBS.get(project_id)
+
+
+def measure(job: jobs.ProcessJob, out_dir: Path, props: dict) -> list[dict]:
+    """Times a few frames of the project's own scenes with the real renderer: its "sample" events, each with the frames and their seconds."""
+    settings = props["settings"]
+    out_dir.mkdir(exist_ok=True)
+    props_path, log_path = out_dir / ".props-sample.json", out_dir / "sample.log"
+    samples, error = [], None
+    job.report("getting ready", 0.0)
+    try:
+        props_path.write_text(json.dumps(props))
+        with log_path.open("w") as log:
+            proc = subprocess.Popen(
+                [*render_command(props_path, out_dir / ".sample.mp4", None, settings["renderer"]), "--sample", str(SAMPLE_BUDGET_S)],
+                cwd=BLENDER_DIR if settings["renderer"] == "blender" else VIDEO_DIR, stdout=subprocess.PIPE, stderr=log, text=True,
+            )
+            watchdog = threading.Timer(SAMPLE_TIMEOUT_S, proc.kill)
+            watchdog.start()
+            try:
+                assert proc.stdout is not None
+                for line in proc.stdout:
+                    for event in _events(line):
+                        if event.get("type") == "sample":
+                            samples.append(event)
+                        elif event.get("type") == "stage":
+                            job.report("timing frames", float(event["progress"]))
+                        elif event.get("type") == "error":
+                            error = event.get("message")
+                proc.wait()
+            finally:
+                watchdog.cancel()
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait()
+        if not samples:
+            raise RuntimeError(error or "no frames could be timed; see sample.log in the project's out folder")
+        return samples
+    finally:
+        props_path.unlink(missing_ok=True)
+        (out_dir / ".sample.mp4").unlink(missing_ok=True)
 
 
 
