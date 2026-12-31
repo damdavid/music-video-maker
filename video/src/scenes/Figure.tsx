@@ -151,7 +151,7 @@ export const Figure = ({ pose, colors, hair, outfit, hat, accessories = [], gend
   const flat = !!mono;
   const ink = mono ?? featureColor(colors.body);
   const r = SEG.headR;
-  const dress = outfit === "dress";
+  const dress = outfit === "dress" || outfit === "skirt";
   const longSleeves = LONG_SLEEVED.includes(outfit);
   const robe = outfit === "robe";
   const armor = outfit === "armor";
@@ -211,8 +211,12 @@ export const Figure = ({ pose, colors, hair, outfit, hat, accessories = [], gend
   const top = outfit === "hoodie" ? shade(c.top, 0) : c.top;
 
   const hairBack =
-    hair === "long" ? (
-      <path transform={`rotate(${(pose.hair ?? 0).toFixed(2)} -0.2 -0.6)`} d="M -0.9 -0.7 C -1.9 0.5 -1.75 3.0 -1.0 4.25 Q -0.15 4.55 0.45 3.9 L 0.25 0.2 Z" fill={c.hair} {...edge} strokeWidth={(2 * OW) / r} />
+    hair === "long" || hair === "curly" ? (
+      <path transform={`rotate(${(pose.hair ?? 0).toFixed(2)} -0.2 -0.6)${hair === "curly" ? " scale(1.12 0.62)" : ""}`} d="M -0.9 -0.7 C -1.9 0.5 -1.75 3.0 -1.0 4.25 Q -0.15 4.55 0.45 3.9 L 0.25 0.2 Z" fill={c.hair} {...edge} strokeWidth={(2 * OW) / r} />
+    ) : hair === "afro" ? (
+      <circle cx={-0.18} cy={-0.42} r={1.5} fill={c.hair} {...edge} strokeWidth={(2 * OW) / r} />
+    ) : hair === "braid" ? (
+      <g fill={c.hair} {...edge} strokeWidth={(2 * OW) / r}>{[0, 1, 2, 3, 4].map((k) => <ellipse key={k} cx={-1.05 - k * 0.06} cy={0.55 + k * 0.58} rx={0.3 - k * 0.03} ry={0.36} />)}</g>
     ) : null;
   const hairCap = (
     <g>
@@ -262,7 +266,7 @@ export const Figure = ({ pose, colors, hair, outfit, hat, accessories = [], gend
           </g>
         )}
         {!flat && outfit === "coat" && <path d={`M ${f(j.shoulder.x + 0.012)} ${f(j.shoulder.y + 0.012)} L ${f(j.hip.x + 0.012)} ${f(j.hip.y + 0.2)}`} fill="none" stroke={shade(c.top, -18)} strokeWidth={0.006} strokeLinecap="round" />}
-        {!flat && (outfit === "tee" || dress) && <path d={`M ${f(j.shoulder.x - 0.018)} ${f(j.shoulder.y + 0.004)} Q ${f(j.shoulder.x + 0.02)} ${f(j.shoulder.y + 0.04)} ${f(j.shoulder.x + 0.052)} ${f(j.shoulder.y + 0.004)}`} fill="none" stroke={shade(c.top, -16)} strokeWidth={0.006} strokeLinecap="round" />}
+        {!flat && (outfit === "tee" || outfit === "sporty" || dress) && <path d={`M ${f(j.shoulder.x - 0.018)} ${f(j.shoulder.y + 0.004)} Q ${f(j.shoulder.x + 0.02)} ${f(j.shoulder.y + 0.04)} ${f(j.shoulder.x + 0.052)} ${f(j.shoulder.y + 0.004)}`} fill="none" stroke={shade(c.top, -16)} strokeWidth={0.006} strokeLinecap="round" />}
 
         <OutfitDetail outfit={outfit} j={j} colors={colors} ink={ink} flat={flat} torso={torso} id={`o${uid}`} />
         {accessories.includes("backpack") && !mono && <BackpackStrap j={j} colors={colors} />}
@@ -292,7 +296,7 @@ export const Figure = ({ pose, colors, hair, outfit, hat, accessories = [], gend
               {!flat && <ellipse cx={-0.5} cy={0.28} rx={0.12} ry={0.19} fill={shade(c.body, -10)} />}
             </g>
           )}
-          {(hair === "short" || hair === "long" || hair === "bun") && hairCap}
+          {hair !== "none" && hair !== "hat" && hair !== "hood" && <g opacity={hair === "buzz" ? 0.6 : 1}>{hairCap}</g>}
           {hair === "bun" && <circle cx={-0.8} cy={-1.12} r={0.5} fill={c.hair} {...edge} strokeWidth={(2 * OW) / r} />}
           {face && !mono && (
             <Face

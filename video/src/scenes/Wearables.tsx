@@ -7,7 +7,7 @@ const OW = 0.0065;
 const f = (n: number) => n.toFixed(4);
 
 /** Outfits whose sleeves cover the arms. */
-export const LONG_SLEEVED: readonly Outfit[] = ["coat", "hoodie", "jacket", "suit", "robe"];
+export const LONG_SLEEVED: readonly Outfit[] = ["shirt", "skirt", "coat", "hoodie", "jacket", "suit", "robe"];
 
 type HatProps = { hat: Hat; colors: CharacterColors; ink: string; flat: boolean; r: number };
 

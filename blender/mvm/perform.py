@@ -4,6 +4,7 @@ A performance is, per frame, how far each bone is turned from its rest pose (in 
 where the hips are. Metres throughout.
 """
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -431,6 +432,25 @@ def look(p: Performance, sk: Skeleton, target: np.ndarray, weight, most: float =
     rest = np.einsum("fji,fj->fi", now, _unit(target - p.joints(sk)[:, head]))
     eye = np.stack([np.clip(np.arctan2(rest[:, 0], -rest[:, 1]), -0.5, 0.5), np.clip(np.arcsin(np.clip(rest[:, 2], -1, 1)), -0.3, 0.3)], 1)
     return eye * k[:, None]
+
+
+def clear_hips(p: Performance, sk: Skeleton, angle: float) -> None:
+    """Holds both arms out from the sides by `angle` (radians), so the hands of a broad person pass their hips and not through them."""
+    if angle <= 0:
+        return
+    for side, sign in (("Left", 1.0), ("Right", -1.0)):
+        c, s = math.cos(sign * angle), math.sin(sign * angle)
+        out = np.array([[c, 0.0, -s], [0.0, 1.0, 0.0], [s, 0.0, c]])
+        # Only as far as the arm hangs: a raised one is clear already.
+        i = sk.index(f"{side}Arm")
+        hang = np.clip(-(p.turn[:, i] @ sk.dir(f"{side}Arm"))[:, 2], 0, 1)[:, None, None]
+        turn = mix(np.broadcast_to(np.eye(3), p.turn[:, i].shape), np.broadcast_to(out, p.turn[:, i].shape), hang[:, 0, 0])
+        for k, name in enumerate(sk.names):
+            j = k
+            while j >= 0 and j != i:
+                j = sk.parents[j]
+            if j == i:
+                p.turn[:, k] = turn @ p.turn[:, k]
 
 
 def bow(p: Performance, sk: Skeleton, pitch, roll=0.0) -> None:

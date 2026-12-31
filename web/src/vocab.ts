@@ -16,8 +16,8 @@ export const WEATHERS = ["clear", "rain", "snow", "fog"] as const satisfies read
 export const ACTIONS = ["idle", "walk", "run", "sit", "wave", "look_up", "reach", "dance", "jump", "slump", "point", "lean", "cross_arms", "cheer"] as const satisfies readonly Action[];
 export const EXPRESSIONS = ["neutral", "happy", "sad", "surprised", "calm", "determined"] as const satisfies readonly NonNullable<Expression>[];
 export const PLACEMENTS = ["left", "center", "right"] as const satisfies readonly Placement[];
-export const HAIRS = ["none", "short", "long", "bun", "hat", "hood"] as const satisfies readonly Hair[];
-export const OUTFITS = ["tee", "coat", "dress", "hoodie", "jacket", "suit", "overalls", "robe", "armor"] as const satisfies readonly Outfit[];
+export const HAIRS = ["none", "buzz", "short", "long", "curly", "afro", "bun", "braid", "hat", "hood"] as const satisfies readonly Hair[];
+export const OUTFITS = ["tee", "shirt", "coat", "dress", "skirt", "hoodie", "jacket", "suit", "sporty", "overalls", "robe", "armor"] as const satisfies readonly Outfit[];
 export const HATS = ["cowboy", "beanie", "cap", "top_hat", "beret", "sun_hat", "helmet"] as const satisfies readonly NonNullable<Character["hat"]>[];
 export const ACCESSORIES = ["glasses", "sunglasses", "scarf", "headphones", "backpack"] as const satisfies readonly NonNullable<Character["accessories"]>[number][];
 export const GRADES = ["none", "warm", "cool", "faded", "noir", "vivid", "dream"] as const satisfies readonly NonNullable<StyleSection["grade"]>[];
@@ -50,7 +50,16 @@ export const FACE = [
   ["nose_length", "Nose length", "short", "long"],
   ["eyes", "Eyes", "small", "large"],
   ["lips", "Lips", "thin", "full"],
+  ["cheekbones", "Cheekbones", "flat", "high"],
+  ["brow", "Brow", "low", "high"],
+  ["chin", "Chin", "small", "strong"],
+  ["ears", "Ears", "small", "large"],
 ] as const satisfies readonly (readonly [keyof FaceShape, string, string, string])[];
+/** Looks only a film shows; must match backend/app/models.py. */
+export const ANCESTRIES = ["european", "african", "east_asian", "mixed"] as const satisfies readonly NonNullable<Character["ancestry"]>[];
+export const EYE_COLORS = ["brown", "dark_brown", "amber", "hazel", "green", "blue", "gray"] as const satisfies readonly NonNullable<Character["eye_color"]>[];
+export const FACIAL_HAIR = ["none", "stubble", "mustache", "goatee", "beard", "full_beard"] as const satisfies readonly NonNullable<Character["facial_hair"]>[];
+export const MAKEUP = ["none", "natural", "evening", "dramatic"] as const satisfies readonly NonNullable<Character["makeup"]>[];
 export const MANNERS = ["tender", "joyful", "confident", "weary", "restless"] as const satisfies readonly NonNullable<SceneCharacter["manner"]>[];
 export const LIGHTINGS = ["natural", "golden", "moody", "silhouette", "neon", "stage"] as const;
 export const SHOT_SIZES = ["wide", "full", "medium", "close", "extreme_close"] as const satisfies readonly NonNullable<Shot["size"]>[];

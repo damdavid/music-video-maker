@@ -51,6 +51,11 @@ def _sphere(bm):
     bmesh.ops.create_uvsphere(bm, u_segments=24, v_segments=12, radius=1.0)
 
 
+def _dome(bm):
+    _sphere(bm)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < -1e-4], context="VERTS")
+
+
 def _torus(ratio: float):
     def build(bm):
         major, minor = 32, 8
@@ -70,7 +75,7 @@ def _torus(ratio: float):
     return build
 
 
-SHAPES = {"cyl": _cylinder, "cone": _cone, "frustum": _frustum, "cube": _cube, "sphere": _sphere}
+SHAPES = {"cyl": _cylinder, "cone": _cone, "frustum": _frustum, "cube": _cube, "sphere": _sphere, "dome": _dome}
 
 
 def part(name: str, parent, shape: str, loc, scale, mat, rot=(0.0, 0.0, 0.0)):
@@ -128,7 +133,7 @@ def add_hat(fig, hat: str, colors: dict) -> None:
         part(f"{n}-crown", head, "frustum", (0, 0.004 * H, 0.14 * H), (0.06 * H, 0.074 * H, 0.066 * H), main)
         part(f"{n}-band", head, "cyl", (0, 0.004 * H, 0.116 * H), (0.062 * H, 0.076 * H, 0.012 * H), band)
     elif hat == "beanie":
-        part(f"{n}-dome", head, "sphere", (0, 0.004 * H, 0.092 * H), (0.056 * H, 0.071 * H, 0.062 * H), main)
+        part(f"{n}-dome", head, "dome", (0, 0.004 * H, 0.1 * H), (0.056 * H, 0.071 * H, 0.054 * H), main)
         part(f"{n}-cuff", head, "cyl", (0, 0.004 * H, 0.1 * H), (0.058 * H, 0.073 * H, 0.02 * H), band)
         part(f"{n}-pom", head, "sphere", (0, 0.004 * H, 0.158 * H), (0.016 * H,) * 3, _mat(fig, "hatpom", _shade(colors["accent"], 40), 0.9))
     elif hat == "cap":

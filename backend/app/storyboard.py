@@ -13,37 +13,41 @@ from app.models import (
     Action,
     Age,
     AnalysisData,
+    Ancestry,
+    Character,
     ContactKind,
     CrowdAction,
     CrowdAttention,
     CrowdColors,
     CustomObject,
     Expression,
+    EyeColor,
+    FacialHair,
     Gender,
-    Character,
     Hair,
     Hat,
     Held,
     Illustration,
     Lighting,
+    Lyrics,
+    Makeup,
     Manner,
     ObjectSize,
-    Placement,
-    Lyrics,
     Outfit,
+    Placement,
     Project,
     Prop,
     Scene,
     SceneCharacter,
-    SceneRedo,
     SceneObject,
+    SceneRedo,
     Setting,
     ShotAngle,
     ShotMove,
     ShotSize,
-    Symbol,
     Storyboard,
     StylePlan,
+    Symbol,
     TimeOfDay,
     Weather,
 )
@@ -187,6 +191,13 @@ class FilmSceneCharacter(LooseSceneCharacter):
 
 class FilmCharacter(LooseCharacter):
     age: str = "young"
+    weight: float | None = Field(default=None, description="-1 slim to 1 heavy; leave out for an ordinary build")
+    muscle: float | None = Field(default=None, description="0 soft to 1 muscular; leave out for an ordinary build")
+    ancestry: str | None = None
+    eye_color: str | None = None
+    freckles: float | None = Field(default=None, description="0 to 1")
+    facial_hair: str | None = None
+    makeup: str | None = None
 
 
 class FilmScene(LooseScene):
@@ -230,6 +241,7 @@ ACTIONS, EXPRESSIONS, PLACEMENTS, HELD, SYMBOLS = _words(Action), _words(Express
 CONTACTS, SIZES = _words(ContactKind), _words(ObjectSize)
 CROWD_ACTIONS, CROWD_COLORS, CROWD_ATTENTION = _words(CrowdAction), _words(CrowdColors), _words(CrowdAttention)
 AGES, MANNERS, LIGHTINGS = _words(Age), _words(Manner), _words(Lighting)
+ANCESTRIES, EYE_COLORS, FACIAL_HAIR, MAKEUP = _words(Ancestry), _words(EyeColor), _words(FacialHair), _words(Makeup)
 SHOT_SIZES, SHOT_ANGLES, SHOT_MOVES = _words(ShotSize), _words(ShotAngle), _words(ShotMove)
 
 
@@ -246,7 +258,8 @@ Rules:
 - The creator's directions come first in the request and are the main brief. A section that has one must visibly be about it: choose the location, time, weather, cast and action that come closest to what it describes, and restate it in the scene's description. When no location shows exactly what was asked for, take the nearest in feeling and landscape. List the concrete things it names in "include" as a note for the creator.
 - Choose only from the allowed values and the listed locations; nothing else can be filmed.
 - "treatment": 3 to 6 plain sentences: who we follow, what changes from the first scene to the last, the visual idea and palette, and what images return.
-- Cast: usually ONE lead (id like "hero", lowercase letters/digits/underscores); add a second person only if the song is about two people. Give a gender, an "age" (young, middle, old), hair, an outfit and five hex colours. "body" is skin colour and must be a natural human skin tone; "hair" a natural hair colour; "top", "bottom" and "accent" real clothing colours: muted, washed or deep (rust, navy, charcoal, olive, cream, burgundy), never neon or primary. Everyday outfits (tee, hoodie, jacket, coat, suit, dress, overalls) look best; robe and armor only for a story that is truly ancient or mythic. Hats and accessories only when they say something about the person.
+- Cast: usually ONE lead (id like "hero", lowercase letters/digits/underscores); add a second person only if the song is about two people. Give a gender, an "age" (young, middle, old), hair, an outfit and five hex colours. "body" is skin colour and must be a natural human skin tone; "hair" a natural hair colour; "top", "bottom" and "accent" real clothing colours: muted, washed or deep (rust, navy, charcoal, olive, cream, burgundy), never neon or primary. Everyday outfits (tee, shirt, hoodie, jacket, coat, suit, dress, skirt, sporty, overalls) look best; robe and armor only for a story that is truly ancient or mythic. Hats and accessories only when they say something about the person.
+- Looks, for each person, only where they say something about who they are: "weight" and "muscle" (a dancer, a dock worker), "eye_color", "freckles", "facial_hair", "makeup" (natural by day, evening or dramatic on a stage or a night out). "ancestry" shapes the face and must agree with the skin colour; give it when the directions or the story make it plain, otherwise leave it out. Cast people of all kinds, not the same handsome face every time.
 - "location": the id of a place below. It fixes the setting; set "setting" to the heading it is listed under, and "time_of_day" and "weather" normally to its own. A place can also be used later in the day than photographed (a day place at dusk or night is regraded and darkened), but never earlier. Rain can fall anywhere outdoors and wets the ground; choose "snow" only for places listed with snow; fog can be added to any outdoor place.
 - Return to a place when the story returns; otherwise give each section its own. Move through the day: let time of day tell the arc.
 - "lighting": natural (as photographed; the usual choice), golden (warm, low back light), moody (dim, one strong side light), silhouette (dark figures against the place: for sunsets, windows and horizons), neon (magenta and cyan; city nights and bars), stage (bright key from the front, dark surroundings; performance scenes in theatres, studios and halls).
@@ -279,7 +292,7 @@ FILM_SYSTEM = (
     + f"\n\nLocations (id, time of day, look):\n{locations.listing()}"
     + _vocabulary()
     + "\n"
-    + "\n".join(f"- {name}: {', '.join(words)}" for name, words in (("age", AGES), ("manner", MANNERS), ("lighting", LIGHTINGS), ("crowd_outfits", OUTFITS), ("crowd_colors", CROWD_COLORS), ("crowd_action", CROWD_ACTIONS), ("crowd_attention", CROWD_ATTENTION), ("shot size", SHOT_SIZES), ("shot angle", SHOT_ANGLES), ("shot move", SHOT_MOVES)))
+    + "\n".join(f"- {name}: {', '.join(words)}" for name, words in (("age", AGES), ("ancestry", ANCESTRIES), ("eye_color", EYE_COLORS), ("facial_hair", FACIAL_HAIR), ("makeup", MAKEUP), ("manner", MANNERS), ("lighting", LIGHTINGS), ("crowd_outfits", OUTFITS), ("crowd_colors", CROWD_COLORS), ("crowd_action", CROWD_ACTIONS), ("crowd_attention", CROWD_ATTENTION), ("shot size", SHOT_SIZES), ("shot angle", SHOT_ANGLES), ("shot move", SHOT_MOVES)))
 )
 
 
@@ -320,6 +333,10 @@ def _character(c: LooseSceneCharacter) -> dict:
     }
 
 
+def _share(x: float | None, low: float) -> float | None:
+    return None if x is None else _clamp(x, low, 1)
+
+
 def _cast(cast: list[LooseCharacter]) -> list[dict]:
     out: dict[str, dict] = {}
     for i, c in enumerate(cast):
@@ -331,6 +348,9 @@ def _cast(cast: list[LooseCharacter]) -> list[dict]:
             "name": c.name, "description": c.description, "id": cid, "colors": colors, "build": _clamp(c.build, 0.85, 1.15),
             "gender": _one(c.gender, GENDERS, "male"), "age": _one(getattr(c, "age", None), AGES, "young"), "hair": _one(c.hair, HAIRS, "short"), "outfit": _one(c.outfit, OUTFITS, "tee"),
             "hat": _one(c.hat, HATS), "accessories": _list_of(c.accessories, ACCESSORIES, 2),
+            "weight": _share(getattr(c, "weight", None), -1), "muscle": _share(getattr(c, "muscle", None), 0), "freckles": _share(getattr(c, "freckles", None), 0),
+            "ancestry": _one(getattr(c, "ancestry", None), ANCESTRIES), "eye_color": _one(getattr(c, "eye_color", None), EYE_COLORS),
+            "facial_hair": _one(getattr(c, "facial_hair", None), FACIAL_HAIR, "none"), "makeup": _one(getattr(c, "makeup", None), MAKEUP, "none"),
         }
     return list(out.values())[:MAX_CAST]
 

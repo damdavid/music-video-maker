@@ -148,7 +148,8 @@ def gaze(p: Performance, sk: Skeleton, target: np.ndarray | None, action: str, t
     else:
         eyes = look(p, sk, target, strength)
     # Small quick jumps between looks that last a second or so.
-    step = np.floor(t / 1.3 + phase)
+    # Never evenly: some last twice as long as others.
+    step = np.floor(t / 1.3 + phase + 0.42 * np.sin(t * 0.83 + phase * 3) + 0.2 * np.sin(t * 2.1 + phase))
     jump = np.stack([np.sin(step * 12.9898 + phase) * 0.11, np.sin(step * 78.233 + phase) * 0.05], 1)
     if action in ("slump",):
         jump[:, 1] -= 0.2
