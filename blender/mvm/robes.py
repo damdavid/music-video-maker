@@ -137,7 +137,7 @@ def hang(form: Form, layer: Layer, belt: float) -> np.ndarray:
     raw = around(form.r, 2)
     out = np.empty_like(raw)
     order = np.argsort(-form.z)
-    held = None
+    held, last = None, np.inf
     for i in order:
         z = form.z[i]
         body = raw[i]

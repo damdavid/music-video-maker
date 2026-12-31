@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -6,7 +7,7 @@ import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import TypeVar
+from typing import Literal, TypeVar
 from urllib.parse import urlparse
 
 import anthropic
@@ -21,7 +22,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app import estimate, illustrate, jobs, lrc, pictures, pipeline, portrait, projects_store, render
 from app import lyrics_repair, sections as section_edits
-from app.models import AnalysisData, Character, Lyrics, Meta, Pictures, ProcessStatus, Project, ProjectSummary, RealismStatus, RenderEstimate, RenderStatus, Scene, SceneRedo, SectionEdit, SectionsApplied, Settings, Storyboard, StylePlan, StyleSection
+from app.models import AnalysisData, CastPicture, Character, Lyrics, Meta, Pictures, ProcessStatus, Project, ProjectSummary, RealismStatus, RenderEstimate, RenderStatus, Scene, SceneRedo, SectionEdit, SectionsApplied, Settings, Storyboard, StylePlan, StyleSection
 from app.projects_store import write_atomic
 from app.storyboard import generate_storyboard, regenerate_scene
 from app.style_plan import StyleError, generate_plan, regenerate_section
@@ -672,6 +673,30 @@ def render_still(project_id: str, t: float = Query(ge=0)) -> Response:
     except (RuntimeError, subprocess.TimeoutExpired) as e:
         raise HTTPException(500, str(e)) from e
     return Response(png, media_type="image/png")
+
+
+@app.get("/projects/{project_id}/cast/pictures")
+def cast_pictures(project_id: str) -> list[CastPicture]:
+    return render.cast_pictures(_dir(project_id) / "out" / "cast")
+
+
+@app.post("/projects/{project_id}/cast/picture")
+def picture_cast(project_id: str, character: Character) -> CastPicture:
+    """Films one cast member alone, as they are in the request: the editor's changes needn't be saved first."""
+    try:
+        return render.picture_cast(_dir(project_id) / "out" / "cast", character)
+    except render.RenderBusy as e:
+        raise HTTPException(409, str(e)) from e
+    except (RuntimeError, subprocess.TimeoutExpired) as e:
+        raise HTTPException(500, str(e)) from e
+
+
+@app.get("/projects/{project_id}/cast/{character_id}/{view}.png")
+def cast_picture(project_id: str, character_id: str, view: Literal["full", "face"]) -> FileResponse:
+    path = _dir(project_id) / "out" / "cast" / f"{character_id}-{view}.png"
+    if not re.fullmatch(r"[a-z0-9_]+", character_id) or not path.is_file():
+        raise HTTPException(404, "no picture yet")
+    return FileResponse(path, media_type="image/png")
 
 
 @app.post("/projects/{project_id}/render", status_code=202)

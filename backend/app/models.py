@@ -359,6 +359,13 @@ class Character(CharacterDraft):
         return None if v is None else sanitize_svg(v, "figure").svg
 
 
+class CastPicture(BaseModel):
+    """Pictures the realistic renderer made of a cast member, and who they were at that moment; the editor flags later changes."""
+
+    character: Character
+    made: int = Field(description="Milliseconds since 1970; also tells one picture's address from the next")
+
+
 class Shot(BaseModel):
     """One camera setup. The realistic renderer plays a scene's shots in order, cutting on the downbeats."""
 

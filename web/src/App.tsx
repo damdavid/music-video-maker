@@ -40,6 +40,7 @@ import { LookPanel } from "./LookPanel";
 import { LrcEditor } from "./LrcEditor";
 import { Overlay } from "./Overlay";
 import { PicturesPanel } from "./PicturesPanel";
+import { usePictures } from "./CastPictures";
 import { PreviewPanel } from "./PreviewPanel";
 import { ProjectList } from "./ProjectList";
 import { SettingsDrawer } from "./SettingsDrawer";
@@ -111,6 +112,7 @@ export function App() {
   });
   const timing = useAutosave(projectId, lyricsData, saveLyrics, busy);
   const look = useAutosave(projectId, plan, saveStylePlan, busy);
+  const castPictures = usePictures(projectId);
   const story = useAutosave(projectId, storyboard, (id, b) => saveStoryboard(id, savable(b, sections.length)), busy || drawing);
   const saves = [details, timing, look, story];
   const saveError = saves.find((s) => s.state === "error")?.error;
@@ -488,6 +490,8 @@ export function App() {
             {step === "look" && <LookPanel plan={plan} busy={planBusy} error={planError} hasKey={hasKey} filmed={filmed} onGenerate={makePlan} onChange={updatePlan} />}
             {step === "scenes" && (
               <StoryPanel
+                projectId={projectId}
+                pictures={castPictures}
                 board={board}
                 sections={sections}
                 directions={sectionDescriptions}

@@ -330,6 +330,15 @@ details.panel[open] > summary { margin-bottom: var(--sp-4); }
 .scene-card .caption, .project-open .caption { font-size: 12px; color: var(--fg-2); }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-3); }
 .cards .card { margin: 0; }
+.cast-look { margin: var(--sp-2) 0; }
+/* Side by side at one height: each takes room in proportion to its shape. */
+.cast-look .views { display: flex; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+.cast-sketch { display: block; flex: 110 1 0; max-width: 110px; aspect-ratio: 110 / 230; min-width: 0; border: 1px solid var(--line); border-radius: var(--r-2); background: #c3cbd0; }
+.cast-look a { display: block; min-width: 0; }
+.cast-look a.full { flex: 124.6 1 0; max-width: 124.6px; aspect-ratio: 520 / 960; }
+.cast-look a.face { flex: 182 1 0; max-width: 182px; aspect-ratio: 760 / 960; }
+.cast-look img { display: block; width: 100%; height: 100%; object-fit: cover; border: 1px solid var(--line); border-radius: var(--r-2); }
+.cast-look img.old { opacity: .45; }
 .title-input { font-size: 16px; font-weight: 600; }
 .swatch { display: flex; align-items: center; gap: 5px; font-size: 12px; }
 input[type="color"].big { width: 52px; height: 40px; }

@@ -1,5 +1,5 @@
 import { getApiKey } from "./apiKey";
-import type { AnalysisData, Character, Lyrics, Meta, Pictures, ProcessStatus, Project, ProjectSummary, RealismStatus, RenderEstimate, RenderStatus, SceneRedo, SectionEdit, SectionsApplied, Settings, Storyboard, StylePlan, StyleSection } from "../../shared/types";
+import type { AnalysisData, CastPicture, Character, Lyrics, Meta, Pictures, ProcessStatus, Project, ProjectSummary, RealismStatus, RenderEstimate, RenderStatus, SceneRedo, SectionEdit, SectionsApplied, Settings, Storyboard, StylePlan, StyleSection } from "../../shared/types";
 
 const BASE = "/api";
 
@@ -111,6 +111,11 @@ export async function renderStill(id: string, seconds: number): Promise<Blob> {
   if (!res.ok) await json(res);
   return res.blob();
 }
+
+export const castPictures = async (id: string): Promise<CastPicture[]> => json(await request(`${BASE}/projects/${id}/cast/pictures`));
+export const pictureCast = async (id: string, character: Character): Promise<CastPicture> =>
+  json(await request(`${BASE}/projects/${id}/cast/picture`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(character) }));
+export const castPictureUrl = (id: string, picture: CastPicture, view: "full" | "face") => `${BASE}/projects/${id}/cast/${picture.character.id}/${view}.png?v=${picture.made}`;
 
 export const realismStatus = async (): Promise<RealismStatus> => json(await request(`${BASE}/realism`));
 export const downloadRealism = async (): Promise<RealismStatus> => json(await request(`${BASE}/realism/download`, { method: "POST" }));

@@ -511,6 +511,10 @@ export type Objects1 =
 export type Scenes = Scene[];
 export type Moods = LineMood[];
 export type Cues = LineCue[];
+/**
+ * Milliseconds since 1970; also tells one picture's address from the next
+ */
+export type Made = number;
 export type Start3 = number;
 export type End3 = number;
 export type Label1 = string;
@@ -953,6 +957,16 @@ export interface Storyboard {
   scenes?: Scenes;
   moods?: Moods;
   cues?: Cues;
+}
+/**
+ * Pictures the realistic renderer made of a cast member, and who they were at that moment; the editor flags later changes.
+ *
+ * This interface was referenced by `Schema`'s JSON-Schema
+ * via the `definition` "CastPicture".
+ */
+export interface CastPicture {
+  character: Character;
+  made: Made;
 }
 /**
  * One section of the edited song timeline. Sections must tile the song: the first starts at 0, each starts where the last ends.

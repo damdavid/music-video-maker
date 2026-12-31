@@ -2315,6 +2315,25 @@
       "title": "Storyboard",
       "type": "object"
     },
+    "CastPicture": {
+      "description": "Pictures the realistic renderer made of a cast member, and who they were at that moment; the editor flags later changes.",
+      "properties": {
+        "character": {
+          "$ref": "#/$defs/Character"
+        },
+        "made": {
+          "description": "Milliseconds since 1970; also tells one picture's address from the next",
+          "title": "Made",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "character",
+        "made"
+      ],
+      "title": "CastPicture",
+      "type": "object"
+    },
     "SectionEdit": {
       "description": "One section of the edited song timeline. Sections must tile the song: the first starts at 0, each starts where the last ends.",
       "properties": {
