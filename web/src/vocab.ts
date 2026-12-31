@@ -84,7 +84,7 @@ export const RENDERERS: { id: NonNullable<Settings["renderer"]>; name: string; a
   { id: "slideshow", name: "Slideshow", about: "Your own pictures behind the lyrics, cut to the beat." },
 ];
 export const QUALITIES: { id: Quality; name: string; about: string }[] = [
-  { id: "fast", name: "Draft", about: "For checking shots and timing" },
+  { id: "fast", name: "Draft", about: "Fastest, at 24 frames a second: for checking shots and timing" },
   { id: "standard", name: "Standard", about: "The normal choice" },
   { id: "film", name: "Film", about: "Traced light: best skin and shadows, many times slower" },
 ];

@@ -641,6 +641,8 @@ def _render_props(project: Project, analysis: AnalysisData) -> dict:
     folder = _dir(project.id)
     props = render.build_props(project, analysis, _optional_lyrics(project.id), _optional_plan(project.id), _optional_storyboard(project.id))
     props["pictures"] = render.picture_props(project, folder)
+    s = project.settings
+    props["settings"]["fps"] = estimate.frame_rate(_render_kind(project), s.quality, s.fps)
     props["audioPath"] = str(folder / "audio.mp3")  # Blender reads the file; Remotion's browser fetches audioSrc
     return props
 
@@ -769,7 +771,9 @@ def measure_render(project_id: str) -> ProcessStatus:
             quality = estimate.quality_of(kind, s.get("quality"))
             spans = estimate.work(kind, quality, project, analysis, board)
             sums = counted.setdefault(quality, [0.0, 0.0])
-            sums[0] += sum(estimate.cost_at(spans, f) for f in s["frames"])
+            # The frames are numbered at the chosen quality's rate, which may not be this one's.
+            rate = estimate.frame_rate(kind, quality, project.settings.fps) / props["settings"]["fps"]
+            sums[0] += sum(estimate.cost_at(spans, int(f * rate)) for f in s["frames"])
             sums[1] += sum(s["seconds"])
         for quality, (predicted, took) in counted.items():
             estimate.record(root, kind, quality, "sample", predicted, took)

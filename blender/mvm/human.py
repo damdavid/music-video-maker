@@ -659,8 +659,9 @@ class Human:
         clothes = next((x for x in self.meshes if x.name == f"{self.name}-clothes"), None)
         mat = flesh.hair(f"{self.name}-strands", color)
         # Shadows of every strand take the quick renderer five times as long as all the rest, so there a sparse stand-in that the
-        # camera can't see casts them (see render.setup_render, which shows one or the other).
-        for name, every, fat in (("hair", 1, 1.0), ("hairshade", 16, 5.0)):
+        # camera can't see casts them. Hair is also half the time of a quick frame, so drafts show fewer, thicker strands
+        # (render.setup_render picks which of them are used).
+        for name, every, fat in (("hair", 1, 1.0), ("hairshade", 16, 5.0), ("hairdraft", 4, 2.0)):
             points, loose = h.points[::every], h.loose[::every]
             n, k, _ = points.shape
             data = bpy.data.hair_curves.new(f"{self.name}-{name}")

@@ -21,12 +21,12 @@ from app.projects_store import write_atomic
 HISTORY = ".render_times.json"
 KEEP = 80
 # Raise this when a change to the renderers makes old timings misleading; they are then ignored.
-VERSION = 1
+VERSION = 2
 
 QUALITIES = ("fast", "standard", "film")
 # Seconds for one 1080p frame: (whole video, short clip, which uses fewer samples).
 FRAME_S = {
-    ("film", "fast"): (1.4, 1.0),
+    ("film", "fast"): (0.8, 0.65),
     ("film", "standard"): (2.6, 1.4),
     ("film", "film"): (6.5, 4.2),
     ("drawn3d", "fast"): (0.5, 0.35),
@@ -35,6 +35,7 @@ FRAME_S = {
     ("remotion", None): (0.025, 0.025),
     ("slideshow", None): (0.025, 0.025),
 }
+DRAFT_FPS = 24
 REFERENCE_CORES = 18  # the browser renderer shares its frames out over the cores
 START_S = {"film": 8.0, "drawn3d": 15.0, "remotion": 7.0, "slideshow": 7.0}
 BUILD_S = 3.0  # making one filmed scene before its first frame
@@ -80,8 +81,13 @@ def kind_of(renderer: str, realistic: bool) -> str:
     return ("film" if realistic else "drawn3d") if renderer == "blender" else renderer
 
 
-def quality_of(kind: str, quality: str) -> str | None:
+def quality_of(kind: str, quality: str | None) -> str | None:
     return quality if kind in ("film", "drawn3d") else None
+
+
+def frame_rate(kind: str, quality: str | None, fps: int) -> int:
+    """Drafts run at the cinema's 24 frames a second: a fifth fewer to make than the project's usual 30."""
+    return min(fps, DRAFT_FPS) if quality_of(kind, quality) == "fast" else fps
 
 
 def work(kind: str, quality: str | None, project: Project, analysis: AnalysisData, board: Storyboard | None, clip: float | None = None, begin: float = 0.0) -> list[Span]:
@@ -93,13 +99,14 @@ def work(kind: str, quality: str | None, project: Project, analysis: AnalysisDat
     short = 720 if s.resolution == "720p" else 1080
     pixels = short * short * (1.0 if s.aspect == "1:1" else 16 / 9)
     each *= FIXED + (1 - FIXED) * pixels / PIXELS
-    total = max(1, round(analysis.duration * s.fps))
-    lo = min(round(begin * s.fps), total - 1) if clip is not None else 0
-    hi = min(total, lo + max(1, round(clip * s.fps))) if clip is not None else total
+    fps = frame_rate(kind, quality, s.fps)
+    total = max(1, round(analysis.duration * fps))
+    lo = min(round(begin * fps), total - 1) if clip is not None else 0
+    hi = min(total, lo + max(1, round(clip * fps))) if clip is not None else total
     if kind != "film" or not analysis.sections:
         return [Span(hi - lo, 0.0, each)]
     scenes = {x.section_ref: x for x in board.scenes} if board else {}
-    starts = [0, *(min(total, round(x.start * s.fps)) for x in analysis.sections[1:]), total]
+    starts = [0, *(min(total, round(x.start * fps)) for x in analysis.sections[1:]), total]
     spans = []
     for i, (a, b) in enumerate(zip(starts, starts[1:])):
         a, b = max(a, lo), min(b, hi)
