@@ -208,7 +208,7 @@ function PeopleTab({ index: i, board, filmed, s }: SceneProps) {
           </article>
         );
       })}
-      {people.length < 3 && free && <button className="btn btn-secondary btn-small" onClick={() => board.setScene(i, { characters: [...people, { character_id: free.id, action: "idle", placement: people.length ? "left" : "center", facing: "right" }] })}>Add {free.name?.trim() || free.id}</button>}
+      {people.length < 3 && free && <button className="btn btn-secondary btn-small" onClick={() => board.setScene(i, { characters: [...people, { character_id: free.id, action: "idle", placement: people.length ? "left" : "center", facing: "right" }] })}>Add Cast</button>}
       {board.cast.length === 0 && <p className="hint">Add someone under Scenes, Cast first.</p>}
     </>
   );
