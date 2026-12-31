@@ -17,9 +17,19 @@ export const ACTIONS = ["idle", "walk", "run", "sit", "wave", "look_up", "reach"
 export const EXPRESSIONS = ["neutral", "happy", "sad", "surprised", "calm", "determined"] as const satisfies readonly NonNullable<Expression>[];
 export const PLACEMENTS = ["left", "center", "right"] as const satisfies readonly Placement[];
 export const HAIRS = ["none", "buzz", "short", "long", "curly", "afro", "bun", "braid", "hat", "hood"] as const satisfies readonly Hair[];
-export const OUTFITS = ["tee", "shirt", "coat", "dress", "skirt", "hoodie", "jacket", "suit", "sporty", "overalls", "robe", "armor"] as const satisfies readonly Outfit[];
-export const HATS = ["cowboy", "beanie", "cap", "top_hat", "beret", "sun_hat", "helmet"] as const satisfies readonly NonNullable<Character["hat"]>[];
-export const ACCESSORIES = ["glasses", "sunglasses", "scarf", "headphones", "backpack"] as const satisfies readonly NonNullable<Character["accessories"]>[number][];
+export const OUTFITS = ["tee", "shirt", "coat", "dress", "skirt", "hoodie", "jacket", "suit", "sporty", "overalls", "robe", "armor", "BoM-robe", "BoM-open-robe", "BoM-striped-robe", "BoM-vest", "BoM-tunic", "BoM-jerkin", "BoM-tabard"] as const satisfies readonly Outfit[];
+/** The colours these outfits have in the pictures they were made after: outer garment, the one beneath, and edges, belt and cord. */
+export const OUTFIT_COLORS: Partial<Record<Outfit, { top: string; bottom: string; accent: string }>> = {
+  "BoM-robe": { top: "#8d8455", bottom: "#6b6440", accent: "#c98a3c" },
+  "BoM-open-robe": { top: "#a8708f", bottom: "#cf6440", accent: "#5fa3c0" },
+  "BoM-striped-robe": { top: "#b3312a", bottom: "#efe8da", accent: "#1f4f4a" },
+  "BoM-vest": { top: "#d99a55", bottom: "#c4584c", accent: "#2f7f8c" },
+  "BoM-tunic": { top: "#9a3b28", bottom: "#5a3a22", accent: "#a9b594" },
+  "BoM-jerkin": { top: "#b9803a", bottom: "#6fa9cc", accent: "#b8453c" },
+  "BoM-tabard": { top: "#1f4a63", bottom: "#eee7d8", accent: "#d0a24a" },
+};
+export const HATS = ["cowboy", "beanie", "cap", "top_hat", "beret", "sun_hat", "helmet", "BoM-headscarf", "BoM-headband"] as const satisfies readonly NonNullable<Character["hat"]>[];
+export const ACCESSORIES = ["glasses", "rectangular_glasses", "sunglasses", "scarf", "headphones", "backpack"] as const satisfies readonly NonNullable<Character["accessories"]>[number][];
 export const GRADES = ["none", "warm", "cool", "faded", "noir", "vivid", "dream"] as const satisfies readonly NonNullable<StyleSection["grade"]>[];
 /** What the people behind can wear, do and look at; must match the `Crowd…` choices in backend/app/models.py. */
 export const CROWD_ACTIONS = ["idle", "walk", "run", "sit", "dance", "cheer", "jump", "wave", "cross_arms", "point", "look_up", "slump"] as const satisfies readonly NonNullable<Scene["crowd_action"]>[];
@@ -80,4 +90,4 @@ export const QUALITIES: { id: Quality; name: string; about: string }[] = [
 ];
 
 /** A vocabulary word as people read it: "push_in" and "pushIn" both become "push in". */
-export const words = (v: string) => v.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+export const words = (v: string) => v.startsWith("BoM-") ? v : v.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();

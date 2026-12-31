@@ -356,6 +356,12 @@ class Film:
                     colors["accent"], colors["bottom"] = look.choice(("#8a5a30", "#7d5a3a", "#94703f")), look.choice(("#3a2519", "#4a3021", "#2c2019"))
                     if not colours:
                         colors["top"] = look.choice(("#6e2a24", "#7a3b2a", "#5f2f2b"))
+                if outfit.startswith("BoM-"):  # as in their pictures: a lighter robe beneath, a coloured edge, and heads mostly covered
+                    colors["bottom"], colors["accent"] = look.choice(("#e6dcc8", "#c9b48a", "#a9674a", "#8d8455")), look.choice(("#2f6f7c", "#b98a35", "#7a2f2a", "#3d5a7a"))
+                    if not colours:
+                        colors["top"] = look.choice(("#8d8455", "#a05a3c", "#6f5a7c", "#4d6a5a", "#b08a55", "#3f5f78"))
+                    covered = outfit not in ("BoM-tunic", "BoM-jerkin", "BoM-vest")
+                    hat = "BoM-headscarf" if covered and look.random() < 0.75 else "BoM-headband" if not covered and look.random() < 0.5 else None
             who = Human(f"x{n}", colors, hair, outfit, gender, HEIGHT[gender] * height, hat=hat, age=age, seed=seed + 31 * n, detail=0, seated=asked == "sit")
             does = rules.crowd_action(intensity, rng.random(), False)
             if moving:
@@ -396,6 +402,7 @@ class Film:
         p = perform.play(clip, who.sk, since, clips.CLIPS[take][3], does, self.beat_len, offset=phase)
         if take == "sit_ground":
             perform.sit_down(p, who.sk, who.h)
+        perform.clear_hips(p, who.sk, who.arms_out)
         x = -(3.4 + reach) + 2 * (3.4 + reach) * (n + rng.uniform(0.2, 0.8)) / count
         y = rng.uniform(*deep)
         sign = rng.choice((-1, 1))

@@ -33,9 +33,13 @@ Placement = Literal["left", "center", "right"]
 ObjectSize = Literal["small", "medium", "large"]
 Hair = Literal["none", "buzz", "short", "long", "curly", "afro", "bun", "braid", "hat", "hood"]
 Gender = Literal["male", "female"]
-Outfit = Literal["tee", "shirt", "coat", "dress", "skirt", "hoodie", "jacket", "suit", "sporty", "overalls", "robe", "armor"]
-Hat = Literal["cowboy", "beanie", "cap", "top_hat", "beret", "sun_hat", "helmet"]
-Accessory = Literal["glasses", "sunglasses", "scarf", "headphones", "backpack"]
+Outfit = Literal[
+    "tee", "shirt", "coat", "dress", "skirt", "hoodie", "jacket", "suit", "sporty", "overalls", "robe", "armor",
+    # Cut to each person's own body, after pictures of Book of Mormon people (blender/mvm/robes.py).
+    "BoM-robe", "BoM-open-robe", "BoM-striped-robe", "BoM-vest", "BoM-tunic", "BoM-jerkin", "BoM-tabard",
+]
+Hat = Literal["cowboy", "beanie", "cap", "top_hat", "beret", "sun_hat", "helmet", "BoM-headscarf", "BoM-headband"]
+Accessory = Literal["glasses", "rectangular_glasses", "sunglasses", "scarf", "headphones", "backpack"]
 # What the people behind are doing, the colours they wear, and where they look (realistic renderer).
 CrowdAction = Literal["idle", "walk", "run", "sit", "dance", "cheer", "jump", "wave", "cross_arms", "point", "look_up", "slump"]
 CrowdColors = Literal["muted", "earthy", "dark", "pale", "warm", "cool", "bright"]
@@ -378,7 +382,7 @@ class SceneDraft(BaseModel):
     crowd: int | None = Field(default=None, ge=0, le=8, description="Background figures")
     # For the realistic renderer. No outfits: a mix of everyday clothes; several: a mix of those. None elsewhere: the renderer decides
     # (muted colours, following the music, nobody in particular to look at).
-    crowd_outfits: list[Outfit] = Field(default_factory=list, max_length=12)
+    crowd_outfits: list[Outfit] = Field(default_factory=list, max_length=24)
     crowd_colors: CrowdColors | None = None
     crowd_action: CrowdAction | None = None
     crowd_attention: CrowdAttention | None = None

@@ -343,3 +343,14 @@ test("the people behind can be dressed and directed, and the choices are saved w
   await change(field("People behind"), "0");
   expect(host.textContent).not.toContain("The people behind wear");
 });
+
+test("a cast member can be given stubble, square glasses and an outfit in its picture's colours", async () => {
+  await click("Night Drive");
+  await click("Cast");
+  await change(field("Facial hair"), "stubble");
+  await change(field("Outfit"), "BoM-robe");
+  await act(async () => (field("rectangular glasses") as unknown as HTMLInputElement).click());
+  await click("Picture colours");
+  await settle(1000);
+  expect((saved("storyboard").at(-1)!.body as typeof board).cast[0]).toMatchObject({ facial_hair: "stubble", outfit: "BoM-robe", accessories: ["rectangular_glasses"], colors: { top: "#8d8455", accent: "#c98a3c" } });
+});

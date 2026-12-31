@@ -418,3 +418,11 @@ def test_unusable_replies_are_clear_errors_not_crashes():
 
 def test_json_object_takes_the_outermost_braces():
     assert _json_object('text {"a": {"b": 1}} more') == {"a": {"b": 1}}
+
+
+def test_choices_with_capitals_and_dashes_are_matched_however_they_are_written():
+    from app.storyboard import FILM_SYSTEM, HATS, OUTFITS, _one
+
+    assert [_one(w, OUTFITS) for w in ("BoM-open-robe", "bom_open_robe", "BOM Open Robe", "Robe", "toga")] == ["BoM-open-robe"] * 3 + ["robe", None]
+    assert _one("bom-headscarf", HATS) == "BoM-headscarf"
+    assert "BoM-jerkin" in FILM_SYSTEM and "BoM-jerkin" in SYSTEM

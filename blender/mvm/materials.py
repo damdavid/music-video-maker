@@ -307,7 +307,7 @@ def _cloth_look(bsdf) -> None:
     bsdf.inputs["Sheen Roughness"].default_value = 0.4
 
 
-def cloth(name: str, color: str, roughness: float = 0.85):
+def cloth(name: str, color: str, roughness: float = 0.85, folds: float = 1.0):
     """Plain woven cloth, a little uneven in colour and with soft folds."""
     mat, nodes, links, bsdf = _new(name)
     coord = nodes.new("ShaderNodeTexCoord")
@@ -317,11 +317,11 @@ def cloth(name: str, color: str, roughness: float = 0.85):
     stretch.inputs["Scale"].default_value = (2.2, 2.2, 0.25)  # folds hang downward
     links.new(coord.outputs["Object"], stretch.inputs["Vector"])
     links.new(stretch.outputs[0], noise.inputs["Vector"])
-    folds = nodes.new("ShaderNodeBump")
-    folds.inputs["Strength"].default_value, folds.inputs["Distance"].default_value = 0.8, 0.03
-    links.new(noise.outputs[0], folds.inputs["Height"])
-    links.new(_scaled(nodes, links, _rgba(color), _op(nodes, "ADD", _op(nodes, "MULTIPLY", noise.outputs[0], 0.5), 0.7)), bsdf.inputs["Base Color"])
-    links.new(_weave(nodes, links, 900.0, 0.25, folds.outputs[0]), bsdf.inputs["Normal"])
+    creases = nodes.new("ShaderNodeBump")
+    creases.inputs["Strength"].default_value, creases.inputs["Distance"].default_value = 0.8 * folds, 0.03
+    links.new(noise.outputs[0], creases.inputs["Height"])
+    links.new(_scaled(nodes, links, _rgba(color), _op(nodes, "ADD", _op(nodes, "MULTIPLY", noise.outputs[0], 0.5 * folds), 0.95 - 0.25 * folds)), bsdf.inputs["Base Color"])
+    links.new(_weave(nodes, links, 900.0, 0.25, creases.outputs[0]), bsdf.inputs["Normal"])
     bsdf.inputs["Roughness"].default_value = roughness
     _cloth_look(bsdf)
     return mat
