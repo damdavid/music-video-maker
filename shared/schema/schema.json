@@ -731,6 +731,13 @@
           "title": "Clip",
           "type": "boolean"
         },
+        "start": {
+          "default": 0,
+          "description": "Where in the song a clip begins, in seconds",
+          "minimum": 0,
+          "title": "Start",
+          "type": "number"
+        },
         "error": {
           "anyOf": [
             {

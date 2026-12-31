@@ -86,8 +86,11 @@ export async function regenerateSection(id: string, index: number): Promise<Styl
   return json(await claudeRequest(`${BASE}/projects/${id}/style-plan/sections/${index}/regenerate`, { method: "POST" }));
 }
 
-export async function startRender(id: string, seconds?: number): Promise<RenderStatus> {
-  const q = seconds ? `?seconds=${seconds}` : "";
+/** A stretch of the video, in seconds. */
+export type Clip = { start: number; length: number };
+
+export async function startRender(id: string, clip?: Clip): Promise<RenderStatus> {
+  const q = clip ? `?seconds=${clip.length}&start=${clip.start}` : "";
   return json(await request(`${BASE}/projects/${id}/render${q}`, { method: "POST" }));
 }
 
@@ -96,8 +99,8 @@ export async function renderStatus(id: string): Promise<RenderStatus | null> {
   return res.status === 404 ? null : json(res);
 }
 
-export async function renderEstimate(id: string, clip: number): Promise<RenderEstimate> {
-  return json(await request(`${BASE}/projects/${id}/render/estimate?clip=${clip}`));
+export async function renderEstimate(id: string, clip: Clip): Promise<RenderEstimate> {
+  return json(await request(`${BASE}/projects/${id}/render/estimate?clip=${clip.length}&start=${clip.start}`));
 }
 
 /** Times a few frames of the project on this computer, in the background. */

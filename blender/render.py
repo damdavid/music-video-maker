@@ -1,6 +1,6 @@
 """Renders the project to MP4 with Blender and reports progress as JSON lines on stdout, like video/render.mjs.
 
-Run: blender -b --factory-startup --python blender/render.py -- --props props.json --out video.mp4 [--seconds N] [--still T] [--sample SECONDS] [--portrait 1]
+Run: blender -b --factory-startup --python blender/render.py -- --props props.json --out video.mp4 [--seconds N [--from T]] [--still T] [--sample SECONDS] [--portrait 1]
 
 With the realism pack installed (blender/fetch_assets.py) each section is built and rendered on its own and the pieces are
 joined; without it, or with MVM_STYLE=drawn, the simpler drawn world of mvm/scene.py is rendered in one go.
@@ -154,23 +154,30 @@ def sample_order(n: int) -> list[int]:
     return order
 
 
-def finish(silent: str, out: str, audio: str | None, seconds: float) -> None:
+def finish(silent: str, out: str, audio: str | None, seconds: float, start: float = 0.0) -> None:
     ffmpeg = shutil.which("ffmpeg")
     if audio and ffmpeg and os.path.exists(audio):
-        cmd = [ffmpeg, "-y", "-v", "error", "-i", silent, "-i", audio, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-t", f"{seconds:.3f}", out]
+        cmd = [ffmpeg, "-y", "-v", "error", "-i", silent, "-ss", f"{start:.3f}", "-i", audio, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-t", f"{seconds:.3f}", out]
         subprocess.run(cmd, check=True)
         os.remove(silent)
     else:
         os.replace(silent, out)
 
 
-def render_film(props: dict, out: str, seconds: float | None, still: float | None) -> tuple[int, int, int]:
+def window(n_frames: int, fps: int, seconds: float | None, start: float) -> tuple[int, int]:
+    """The first frame to render and the one after the last."""
+    if seconds is None:
+        return 0, n_frames
+    lo = min(int(round(start * fps)), n_frames - 1)
+    return lo, min(n_frames, lo + max(1, int(round(seconds * fps))))
+
+
+def render_film(props: dict, out: str, seconds: float | None, still: float | None, start: float = 0.0) -> tuple[int, int, int]:
     from mvm.film import Film
 
     assets.fetch_extras()
-    film = Film(props, seconds)
+    film = Film(props, None)
     quality = (props.get("settings") or {}).get("quality") or "standard"
-    known = {filmplan.pick_location(film.scene_for(i), film.seed + 101 * i)["id"] for i, _, _ in film.parts}
     if still is not None:
         frame = min(int(still * film.fps), film.n_frames - 1)
         part = next(k for k, (_, a, b) in enumerate(film.parts) if a <= frame < b)
@@ -179,21 +186,26 @@ def render_film(props: dict, out: str, seconds: float | None, still: float | Non
         write_still(film.scene, frame, out)
         return (*film.size, film.fps)
     ffmpeg = shutil.which("ffmpeg")
-    if len(film.parts) > 1 and not ffmpeg:
+    # A clip builds its scenes whole and films only a stretch of them, so it shows exactly what the finished video will.
+    lo, hi = window(film.n_frames, film.fps, seconds, start)
+    parts = [(k, max(a, lo), min(b, hi)) for k, (_, a, b) in enumerate(film.parts) if a < hi and b > lo]
+    known = {filmplan.pick_location(film.scene_for(i), film.seed + 101 * i)["id"] for i in (film.parts[k][0] for k, _, _ in parts)}
+    if len(parts) > 1 and not ffmpeg:
         raise RuntimeError("ffmpeg is needed to join the scenes of the video; install it (brew install ffmpeg)")
     for n, place in enumerate(sorted(known)):  # fetched up front, so a missing connection fails before hours of rendering
         emit({"type": "stage", "stage": "bundling", "progress": 0.02 * n / len(known)})
         assets.place(place)
     pieces, done = [], 0
     try:
-        for k, (_, a, b) in enumerate(film.parts):
-            base, share = done / film.n_frames, (b - a) / film.n_frames
+        for k, a, b in parts:
+            base, share = done / (hi - lo), (b - a) / (hi - lo)
             at = lambda x, base=base, share=share: 0.02 + (0.98 - ENCODE_SHARE) * (base + share * x)
             film.build(k, lambda p, at=at: emit({"type": "stage", "stage": "rendering" if pieces else "bundling", "progress": at(0.08 * p)}))
+            film.scene.frame_start, film.scene.frame_end = a, b - 1
             setup_render(film.scene, seconds is not None, quality)
             piece = f"{out}.part{k:03d}.mp4"
             pieces.append(piece)
-            write_video(film.scene, piece, lambda n, at=at, total=b - a, before=a: emit({"type": "stage", "stage": "rendering", "progress": at(0.08 + 0.92 * n / total), "frame": before + n}))
+            write_video(film.scene, piece, lambda n, at=at, total=b - a, before=done: emit({"type": "stage", "stage": "rendering", "progress": at(0.08 + 0.92 * n / total), "frame": before + n}))
             done += b - a
         emit({"type": "stage", "stage": "encoding", "progress": 1 - ENCODE_SHARE})
         silent = out + ".silent.mp4"
@@ -207,7 +219,7 @@ def render_film(props: dict, out: str, seconds: float | None, still: float | Non
                 subprocess.run([ffmpeg, "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", listing, "-c", "copy", silent], check=True)
             finally:
                 os.remove(listing)
-        finish(silent, out, props.get("audioPath"), film.n_frames / film.fps)
+        finish(silent, out, props.get("audioPath"), (hi - lo) / film.fps, lo / film.fps)
     finally:
         for p in pieces:
             if os.path.exists(p):
@@ -215,9 +227,9 @@ def render_film(props: dict, out: str, seconds: float | None, still: float | Non
     return (*film.size, film.fps)
 
 
-def render_drawn(props: dict, out: str, seconds: float | None, still: float | None) -> tuple[int, int, int]:
+def render_drawn(props: dict, out: str, seconds: float | None, still: float | None, start: float = 0.0) -> tuple[int, int, int]:
     n_frames, fps = scene_builder.build(
-        props, (still + 0.2) if still is not None else seconds,
+        props, (still + 0.2) if still is not None else start + seconds if seconds is not None else None,
         lambda stage, p: emit({"type": "stage", "stage": "bundling", "progress": p * BUILD_SHARE}),
     )
     scene = bpy.context.scene
@@ -228,9 +240,11 @@ def render_drawn(props: dict, out: str, seconds: float | None, still: float | No
         write_still(scene, int(still * fps), out)
         return size
     silent = out + ".silent.mp4"
-    write_video(scene, silent, lambda n: emit({"type": "stage", "stage": "rendering", "progress": BUILD_SHARE + (1 - BUILD_SHARE - ENCODE_SHARE) * n / n_frames, "frame": n}))
+    lo, hi = window(n_frames, fps, seconds, start)
+    scene.frame_start, scene.frame_end = lo, hi - 1
+    write_video(scene, silent, lambda n: emit({"type": "stage", "stage": "rendering", "progress": BUILD_SHARE + (1 - BUILD_SHARE - ENCODE_SHARE) * n / (hi - lo), "frame": n}))
     emit({"type": "stage", "stage": "encoding", "progress": 1 - ENCODE_SHARE})
-    finish(silent, out, props.get("audioPath"), n_frames / fps)
+    finish(silent, out, props.get("audioPath"), (hi - lo) / fps, lo / fps)
     return size
 
 
@@ -268,7 +282,7 @@ def main() -> None:
         sample(props, float(arg("sample")), drawn)
         emit({"type": "done"})
         return
-    width, height, fps = (render_drawn if drawn else render_film)(props, out, seconds, still)
+    width, height, fps = (render_drawn if drawn else render_film)(props, out, seconds, still, float(arg("from") or 0))
     emit({"type": "done", "out": out, "width": width, "height": height, "fps": fps})
 
 

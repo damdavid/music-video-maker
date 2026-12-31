@@ -110,6 +110,10 @@ export type Rationale = string;
 export type State = "queued" | "bundling" | "rendering" | "encoding" | "done" | "error";
 export type Progress = number;
 export type Clip = boolean;
+/**
+ * Where in the song a clip begins, in seconds
+ */
+export type Start3 = number;
 export type Error = string | null;
 export type Width = number | null;
 export type Height = number | null;
@@ -516,7 +520,7 @@ export type Cues = LineCue[];
  * Milliseconds since 1970; also tells one picture's address from the next
  */
 export type Made = number;
-export type Start3 = number;
+export type Start4 = number;
 export type End3 = number;
 export type Label1 = string;
 export type FromIndex = number | null;
@@ -693,6 +697,7 @@ export interface RenderStatus {
   state: State;
   progress: Progress;
   clip?: Clip;
+  start?: Start3;
   error?: Error;
   width?: Width;
   height?: Height;
@@ -976,7 +981,7 @@ export interface CastPicture {
  * via the `definition` "SectionEdit".
  */
 export interface SectionEdit {
-  start: Start3;
+  start: Start4;
   end: End3;
   label: Label1;
   from_index?: FromIndex;

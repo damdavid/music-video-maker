@@ -1,5 +1,5 @@
 // Renders the MusicVideo composition to MP4 and reports progress as JSON lines on stdout.
-// Usage: node render.mjs --props props.json --out video.mp4 [--seconds N] [--sample SECONDS]
+// Usage: node render.mjs --props props.json --out video.mp4 [--seconds N [--from T]] [--sample SECONDS]
 // --sample makes no video: it times two short stretches of frames, for backend/app/estimate.py.
 import { bundle } from "@remotion/bundler";
 import { renderMedia, selectComposition } from "@remotion/renderer";
@@ -43,8 +43,10 @@ async function main() {
   const propsPath = arg("props");
   const out = arg("out");
   const seconds = arg("seconds") ? Number(arg("seconds")) : null;
+  const from = Number(arg("from") ?? 0);
   if (!propsPath || !out) throw new Error("--props and --out are required");
   if (seconds !== null && !(seconds > 0)) throw new Error(`--seconds must be a positive number, got ${arg("seconds")}`);
+  if (!(from >= 0)) throw new Error(`--from must be zero or more, got ${arg("from")}`);
 
   const inputProps = JSON.parse(fs.readFileSync(propsPath, "utf8"));
   fs.mkdirSync(path.dirname(out), { recursive: true });
@@ -61,7 +63,8 @@ async function main() {
       await sample(composition, serveUrl, inputProps, out);
       return emit({ type: "done" });
     }
-    const frames = seconds ? Math.max(1, Math.min(composition.durationInFrames, Math.round(seconds * composition.fps))) : null;
+    const last = composition.durationInFrames - 1;
+    const first = seconds ? Math.min(last, Math.round(from * composition.fps)) : 0;
 
     emit({ type: "stage", stage: "rendering", progress: BUNDLE_SHARE });
     await renderMedia({
@@ -70,7 +73,7 @@ async function main() {
       codec: "h264",
       outputLocation: out,
       inputProps,
-      frameRange: frames ? [0, frames - 1] : null,
+      frameRange: seconds ? [first, Math.min(last, first + Math.max(1, Math.round(seconds * composition.fps)) - 1)] : null,
       onProgress: ({ progress, stitchStage, renderedFrames }) =>
         emit({ type: "stage", stage: stitchStage === "muxing" ? "encoding" : "rendering", progress: BUNDLE_SHARE + progress * (1 - BUNDLE_SHARE), ...(renderedFrames > 0 ? { frame: renderedFrames } : {}) }),
     });

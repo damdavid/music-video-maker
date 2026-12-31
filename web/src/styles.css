@@ -330,6 +330,9 @@ details.panel[open] > summary { margin-bottom: var(--sp-4); }
 .scene-card .caption, .project-open .caption { font-size: 12px; color: var(--fg-2); }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-3); }
 .cards .card { margin: 0; }
+.preview-start { display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-3) 0; }
+.preview-start input { flex: 1; min-width: 0; }
+.preview-start strong { white-space: nowrap; }
 .cast-look { margin: var(--sp-2) 0; }
 /* Side by side at one height: each takes room in proportion to its shape. */
 .cast-look .views { display: flex; gap: var(--sp-2); margin-bottom: var(--sp-2); }

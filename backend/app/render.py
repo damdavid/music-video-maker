@@ -39,6 +39,7 @@ class RenderJob:
     width: int | None = None
     height: int | None = None
     fps: int | None = None
+    begin: float = 0.0
     countdown: estimate.Countdown | None = None
     elapsed: float = 0.0
 
@@ -49,7 +50,7 @@ class RenderJob:
     def status(self) -> RenderStatus:
         running = self.countdown if self.active else None
         return RenderStatus(
-            state=self.state, progress=self.progress, clip=self.clip, error=self.error, width=self.width, height=self.height, fps=self.fps,
+            state=self.state, progress=self.progress, clip=self.clip, start=self.begin, error=self.error, width=self.width, height=self.height, fps=self.fps,
             elapsed=running.elapsed() if running else self.elapsed, remaining=running.left() if running else None,
         )
 
@@ -86,7 +87,7 @@ def find_blender() -> str | None:
     return os.environ.get("MUSIC_VIDEO_MAKER_BLENDER") or shutil.which("blender") or (MAC_BLENDER if Path(MAC_BLENDER).exists() else None)
 
 
-def render_command(props_path: Path, out: Path, seconds: float | None, renderer: str = "remotion") -> list[str]:
+def render_command(props_path: Path, out: Path, seconds: float | None, renderer: str = "remotion", begin: float = 0.0) -> list[str]:
     if renderer == "blender":
         blender = find_blender()
         if not blender:
@@ -97,7 +98,7 @@ def render_command(props_path: Path, out: Path, seconds: float | None, renderer:
         if not node:
             raise RuntimeError("node is not on PATH; it is required to render video")
         cmd = [node, str(VIDEO_DIR / "render.mjs"), "--props", str(props_path), "--out", str(out)]
-    return cmd + ["--seconds", str(seconds)] if seconds else cmd
+    return cmd + ["--seconds", str(seconds), *(["--from", str(begin)] if begin else [])] if seconds else cmd
 
 
 def _apply(job: RenderJob, event: dict) -> None:
@@ -123,7 +124,7 @@ def _run(job: RenderJob, props: dict, seconds: float | None, on_done: Callable[[
         with log_path.open("w") as log:
             renderer = props.get("settings", {}).get("renderer", "remotion")
             proc = subprocess.Popen(
-                render_command(props_path, job.output, seconds, renderer),
+                render_command(props_path, job.output, seconds, renderer, job.begin),
                 cwd=BLENDER_DIR if renderer == "blender" else VIDEO_DIR,
                 stdout=subprocess.PIPE,
                 stderr=log,
@@ -156,14 +157,14 @@ def _run(job: RenderJob, props: dict, seconds: float | None, on_done: Callable[[
         props_path.unlink(missing_ok=True)
 
 
-def start(project_id: str, out_dir: Path, props: dict, seconds: float | None, countdown: estimate.Countdown | None = None, on_done: Callable[[float], None] | None = None) -> RenderJob:
-    """`on_done` is told how many seconds a finished render took."""
+def start(project_id: str, out_dir: Path, props: dict, seconds: float | None, countdown: estimate.Countdown | None = None, on_done: Callable[[float], None] | None = None, begin: float = 0.0) -> RenderJob:
+    """`seconds` renders only that much, from `begin`. `on_done` is told how many seconds a finished render took."""
     with jobs.lock:
         if jobs.any_active():
             raise RenderBusy("another job is in progress")  # renders and the analysis pipeline each saturate the CPU
         out_dir.mkdir(exist_ok=True)
         clip = seconds is not None
-        job = RenderJob(project_id=project_id, output=out_dir / ("preview.mp4" if clip else "video.mp4"), clip=clip, countdown=countdown)
+        job = RenderJob(project_id=project_id, output=out_dir / ("preview.mp4" if clip else "video.mp4"), clip=clip, begin=begin if clip else 0.0, countdown=countdown)
         job.output.unlink(missing_ok=True)
         JOBS[project_id] = job
     threading.Thread(target=_run, args=(job, props, seconds, on_done), daemon=True).start()
