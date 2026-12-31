@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import shutil
+import sys
 import tempfile
 import urllib.request
 import zipfile
@@ -47,8 +48,13 @@ UNITS = (
     "eye-left-closure", "eye-right-closure", "eye-left-opened-up", "eye-right-opened-up", "eye-left-slit", "eye-right-slit",
     "eyebrows-left-down", "eyebrows-right-down", "eyebrows-left-inner-up", "eyebrows-right-inner-up", "eyebrows-left-up", "eyebrows-right-up",
     "mouth-open", "mouth-corner-puller", "mouth-depression", "mouth-elevation", "mouth-pursing", "mouth-retraction", "mouth-compression", "mouth-part-later",
+    # Added after the first packs were installed (see EXTRA).
+    "mouth-protusion", "mouth-eversion", "mouth-parling", "mouth-upward-retraction", "mouth-depression-retraction",
+    "nose-left-elevation", "nose-right-elevation", "nose-left-dilatation", "nose-right-dilatation", "eyebrows-left-extern-up", "eyebrows-right-extern-up", "neck-platysma",
 )
-TARGETS = list(dict.fromkeys([*_macro, *_face, *faces.TARGETS, *(f"expression/units/caucasian/{u}" for u in UNITS)]))
+# Shapes the skin and the face are painted by, and creases.
+REGIONS = ("mouth/mouth-laugh-lines-in", "cheek/l-cheek-volume-incr", "cheek/r-cheek-volume-incr")
+TARGETS = list(dict.fromkeys([*_macro, *_face, *faces.TARGETS, *REGIONS, *(f"expression/units/caucasian/{u}" for u in UNITS)]))
 # Parts of the people pack that are used (the rest of the zip is not unpacked).
 KEEP = ("clothes/", "hair/", "skins/young", "skins/middleage", "skins/old", "eyes/", "eyebrows/eyebrow00", "eyebrows/eyebrow01", "eyelashes/eyelashes01", "eyelashes/eyelashes02", "teeth/teeth_base")
 
@@ -103,10 +109,15 @@ def _target_jobs(names) -> list[tuple[str, Path]]:
     return [(f"{MPFB_URL}targets/{t}.target.gz", MPFB / "targets" / f"{t}.target.gz") for t in names]
 
 
-def fetch_faces(cast) -> None:
-    """The few small files a chosen face needs, for packs installed before faces could be chosen; nothing to do otherwise."""
-    if any(c.get("face") for c in cast):
-        _all(_target_jobs(faces.TARGETS))
+def fetch_extras() -> None:
+    """The small files added since a pack was installed; nothing to do when they are there. Without a connection the people are
+    built without them (see human._target), which is better than no video."""
+    missing = [j for j in _target_jobs(TARGETS) if not j[1].exists()]
+    if missing:
+        try:
+            _all(missing)
+        except FetchError as e:
+            print(f"Rendering without some facial detail: {e}", file=sys.stderr)
 
 
 def fetch_core(progress=lambda stage, p: None) -> None:

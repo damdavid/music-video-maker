@@ -148,8 +148,20 @@ export type Name = string;
 export type Description = string;
 export type Gender = ("male" | "female") | null;
 export type Age = "young" | "middle" | "old";
-export type Hair = "none" | "short" | "long" | "bun" | "hat" | "hood";
-export type Outfit = "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor";
+export type Hair = "none" | "buzz" | "short" | "long" | "curly" | "afro" | "bun" | "braid" | "hat" | "hood";
+export type Outfit =
+  | "tee"
+  | "shirt"
+  | "coat"
+  | "dress"
+  | "skirt"
+  | "hoodie"
+  | "jacket"
+  | "suit"
+  | "sporty"
+  | "overalls"
+  | "robe"
+  | "armor";
 export type Hat = ("cowboy" | "beanie" | "cap" | "top_hat" | "beret" | "sun_hat" | "helmet") | null;
 /**
  * @maxItems 2
@@ -188,6 +200,35 @@ export type Eyes = number;
  * Thin to full
  */
 export type Lips = number;
+/**
+ * Flat to high
+ */
+export type Cheekbones = number;
+/**
+ * Low and heavy to high
+ */
+export type Brow = number;
+/**
+ * Small to strong
+ */
+export type Chin = number;
+/**
+ * Small and close to large
+ */
+export type Ears = number;
+/**
+ * Slim to heavy
+ */
+export type Weight = number | null;
+/**
+ * Soft to muscular
+ */
+export type Muscle = number | null;
+export type Ancestry = ("european" | "african" | "east_asian" | "mixed") | null;
+export type EyeColor = ("brown" | "dark_brown" | "amber" | "hazel" | "green" | "blue" | "gray") | null;
+export type Freckles = number | null;
+export type FacialHair = "none" | "stubble" | "mustache" | "goatee" | "beard" | "full_beard";
+export type Makeup = "none" | "natural" | "evening" | "dramatic";
 export type Keep = boolean;
 export type Svg = string | null;
 /**
@@ -275,7 +316,22 @@ export type Holding1 =
     )
   | null;
 export type LooksAt = string | null;
-export type Outfit1 = ("tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor") | null;
+export type Outfit1 =
+  | (
+      | "tee"
+      | "shirt"
+      | "coat"
+      | "dress"
+      | "skirt"
+      | "hoodie"
+      | "jacket"
+      | "suit"
+      | "sporty"
+      | "overalls"
+      | "robe"
+      | "armor"
+    )
+  | null;
 export type Hat1 = ("cowboy" | "beanie" | "cap" | "top_hat" | "beret" | "sun_hat" | "helmet") | "none" | null;
 export type Accessories1 = ("glasses" | "sunglasses" | "scarf" | "headphones" | "backpack")[] | null;
 /**
@@ -283,70 +339,1123 @@ export type Accessories1 = ("glasses" | "sunglasses" | "scarf" | "headphones" | 
  */
 export type Crowd = number | null;
 /**
- * @maxItems 9
+ * @maxItems 12
  */
 export type CrowdOutfits =
   | []
-  | ["tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor"]
   | [
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor"
+      | "tee"
+      | "shirt"
+      | "coat"
+      | "dress"
+      | "skirt"
+      | "hoodie"
+      | "jacket"
+      | "suit"
+      | "sporty"
+      | "overalls"
+      | "robe"
+      | "armor"
     ]
   | [
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor"
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      )
     ]
   | [
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor"
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      )
     ]
   | [
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor"
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      )
     ]
   | [
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor"
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      )
     ]
   | [
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor"
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      )
     ]
   | [
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor"
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      )
     ]
   | [
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor",
-      "tee" | "coat" | "dress" | "hoodie" | "jacket" | "suit" | "overalls" | "robe" | "armor"
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      )
+    ]
+  | [
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      )
+    ]
+  | [
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      )
+    ]
+  | [
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      )
+    ]
+  | [
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      ),
+      (
+        | "tee"
+        | "shirt"
+        | "coat"
+        | "dress"
+        | "skirt"
+        | "hoodie"
+        | "jacket"
+        | "suit"
+        | "sporty"
+        | "overalls"
+        | "robe"
+        | "armor"
+      )
     ];
 export type CrowdColors = ("muted" | "earthy" | "dark" | "pale" | "warm" | "cool" | "bright") | null;
 export type CrowdAction =
@@ -696,6 +1805,13 @@ export interface Character {
   build?: Build;
   colors: CharacterColors;
   face?: FaceShape | null;
+  weight?: Weight;
+  muscle?: Muscle;
+  ancestry?: Ancestry;
+  eye_color?: EyeColor;
+  freckles?: Freckles;
+  facial_hair?: FacialHair;
+  makeup?: Makeup;
   keep?: Keep;
   svg?: Svg;
 }
@@ -724,6 +1840,10 @@ export interface FaceShape {
   nose_length?: NoseLength;
   eyes?: Eyes;
   lips?: Lips;
+  cheekbones?: Cheekbones;
+  brow?: Brow;
+  chin?: Chin;
+  ears?: Ears;
 }
 /**
  * Two characters touching: the renderer stands the pair together and poses both so their hands meet.

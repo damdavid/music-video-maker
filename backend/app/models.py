@@ -31,9 +31,9 @@ Prop = Literal["lamp", "bench", "tree", "house", "suitcase", "campfire", "fence"
 Held = Literal["umbrella", "suitcase", "microphone", "flowers", "lantern", "book", "guitar", "phone", "flag", "balloon", "cup", "sword", "shield"]
 Placement = Literal["left", "center", "right"]
 ObjectSize = Literal["small", "medium", "large"]
-Hair = Literal["none", "short", "long", "bun", "hat", "hood"]
+Hair = Literal["none", "buzz", "short", "long", "curly", "afro", "bun", "braid", "hat", "hood"]
 Gender = Literal["male", "female"]
-Outfit = Literal["tee", "coat", "dress", "hoodie", "jacket", "suit", "overalls", "robe", "armor"]
+Outfit = Literal["tee", "shirt", "coat", "dress", "skirt", "hoodie", "jacket", "suit", "sporty", "overalls", "robe", "armor"]
 Hat = Literal["cowboy", "beanie", "cap", "top_hat", "beret", "sun_hat", "helmet"]
 Accessory = Literal["glasses", "sunglasses", "scarf", "headphones", "backpack"]
 # What the people behind are doing, the colours they wear, and where they look (realistic renderer).
@@ -44,6 +44,11 @@ CrowdAttention = Literal["lead", "camera", "own"]
 Grade = Literal["none", "warm", "cool", "faded", "noir", "vivid", "dream"]
 # How far on in life a character is; shapes the body, face and skin of the realistic renderer's people.
 Age = Literal["young", "middle", "old"]
+# The looks only the realistic renderer shows. Ancestry shapes the face and picks the skin photographs; None goes by the skin colour.
+Ancestry = Literal["european", "african", "east_asian", "mixed"]
+EyeColor = Literal["brown", "dark_brown", "amber", "hazel", "green", "blue", "gray"]
+FacialHair = Literal["none", "stubble", "mustache", "goatee", "beard", "full_beard"]
+Makeup = Literal["none", "natural", "evening", "dramatic"]
 # How a character carries themselves in a scene; picks which recorded performance they move to (realistic renderer).
 Manner = Literal["tender", "joyful", "confident", "weary", "restless"]
 # How a scene is lit on top of the light of the place itself (realistic renderer).
@@ -239,6 +244,10 @@ class FaceShape(BaseModel):
     nose_length: float = Field(default=0, ge=-1, le=1)
     eyes: float = Field(default=0, ge=-1, le=1, description="Small to large")
     lips: float = Field(default=0, ge=-1, le=1, description="Thin to full")
+    cheekbones: float = Field(default=0, ge=-1, le=1, description="Flat to high")
+    brow: float = Field(default=0, ge=-1, le=1, description="Low and heavy to high")
+    chin: float = Field(default=0, ge=-1, le=1, description="Small to strong")
+    ears: float = Field(default=0, ge=-1, le=1, description="Small and close to large")
 
 
 class CharacterDraft(BaseModel):
@@ -259,6 +268,14 @@ class CharacterDraft(BaseModel):
     colors: CharacterColors
     # None leaves the face to the renderer, which varies it a little from person to person.
     face: FaceShape | None = None
+    # For the realistic renderer, as face is: None leaves each to a natural variation from person to person.
+    weight: float | None = Field(default=None, ge=-1, le=1, description="Slim to heavy")
+    muscle: float | None = Field(default=None, ge=0, le=1, description="Soft to muscular")
+    ancestry: Ancestry | None = None
+    eye_color: EyeColor | None = None
+    freckles: float | None = Field(default=None, ge=0, le=1)
+    facial_hair: FacialHair = "none"
+    makeup: Makeup = "none"
     # Planning the scenes again writes a new cast, except for the characters the creator keeps.
     keep: bool = False
 
@@ -361,7 +378,7 @@ class SceneDraft(BaseModel):
     crowd: int | None = Field(default=None, ge=0, le=8, description="Background figures")
     # For the realistic renderer. No outfits: a mix of everyday clothes; several: a mix of those. None elsewhere: the renderer decides
     # (muted colours, following the music, nobody in particular to look at).
-    crowd_outfits: list[Outfit] = Field(default_factory=list, max_length=9)
+    crowd_outfits: list[Outfit] = Field(default_factory=list, max_length=12)
     crowd_colors: CrowdColors | None = None
     crowd_action: CrowdAction | None = None
     crowd_attention: CrowdAttention | None = None

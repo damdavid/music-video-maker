@@ -223,14 +223,14 @@ class Figure:
             def __call__(self, z):
                 return {groups[n]: w for n, w in self.fn(z).items() if w > 1e-4}
 
-        pants = outfit in ("tee", "hoodie", "coat", "jacket", "suit", "overalls")
+        pants = outfit in ("tee", "shirt", "sporty", "hoodie", "coat", "jacket", "suit", "overalls")
         torso = body.shaped(body.TORSO, self.gender)
         torso_w = W(lambda z: {"pelvis": body.blend(z, 0.045, 0.045), "spine": 1 - body.blend(z, 0.045, 0.045)})
         loft(bm, torso, (0, 0, z0), H, lambda i: 2 if pants and torso[i].z < 0.02 else 1, torso_w)
         neck = body.shaped(body.NECK, self.gender)
         neck_w = W(lambda z: {"head": body.smoothstep((z - 0.31) / 0.06), "spine": 1 - body.smoothstep((z - 0.31) / 0.06)})
         loft(bm, neck, (0, 0, z0), H, lambda i: 0, neck_w)
-        long_sleeve = outfit in ("hoodie", "coat", "jacket", "suit", "robe")
+        long_sleeve = outfit in ("shirt", "hoodie", "coat", "jacket", "suit", "robe")
         for side, sx in (("L", 1), ("R", -1)):
             arm_st = body.shaped(body.ARM, self.gender)
             arm_w = W(lambda z, s=side: self._arm_weights(z, s))
@@ -298,6 +298,9 @@ class Figure:
         self.lip_rest = (0.0302 * H, 0.0006 * H)
 
     def _hair_and_clothes(self, hair: str, outfit: str, top, hair_mat, colors: dict, H: float) -> None:
+        if hair == "afro":
+            blob(f"{self.name}-afro", self.head, (0.074 * H, 0.076 * H, 0.07 * H), (0, 0.02 * H, 0.098 * H), hair_mat)
+        hair = {"buzz": "short", "afro": "short", "curly": "long", "braid": "bun"}.get(hair, hair)  # the nearest this simple figure has
         self.hair_swing = 0.0
         if hair in ("short", "long", "bun", "hat"):
             # A hat sits over short hair, which shows at the sides and back.

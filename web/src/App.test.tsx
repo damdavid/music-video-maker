@@ -175,6 +175,21 @@ test("someone made from a photo joins the cast under their own id, and their fac
   expect(cast[2]).toMatchObject({ hair: "long", keep: true, face: { width: 0.4, jaw: 0.5 } });
 });
 
+test("a character's build and looks can be chosen, and put back to natural", async () => {
+  await click("Night Drive");
+  await click("Cast (2)");
+  const card = document.querySelector(".cards .card")!;
+  const field = (name: string) => [...card.querySelectorAll("label")].find((l) => l.textContent!.startsWith(name))!;
+  await change(field("Weight").querySelector("input")!, "0.4");
+  await change(field("Freckles").querySelector("input")!, "0.6");
+  await settle(1000);
+  const lead = () => (saved("storyboard").at(-1)!.body as { cast: Record<string, unknown>[] }).cast[0];
+  expect(lead()).toMatchObject({ weight: 0.4, freckles: 0.6 });
+  await act(async () => field("Weight").querySelector("button")!.click());
+  await settle(1000);
+  expect(lead()).toMatchObject({ weight: null, freckles: 0.6 });
+});
+
 test("without a key, the photo button says what it needs and offers to add it", async () => {
   await click("Night Drive");
   await click("Cast (");

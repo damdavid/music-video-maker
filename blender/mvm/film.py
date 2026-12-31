@@ -12,14 +12,15 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
-from . import assets, clips, contact, direct, filmplan, grade as grading, lyrics as lyric_text, mocap, perform, place as places, rules, wear, weather as precipitation, world
+from . import assets, clips, contact, direct, filmplan, grade as grading, lyrics as lyric_text, mocap, perform, place as places, rules, visemes, wear, weather as precipitation, world
 from .body import HEIGHT, infer_gender
-from .human import MOODS, Human, _Curves, expression
+from .human import MOODS, Human, _Curves, expression, uneven
 from .scene import BY_ACTION, DEFAULT_COLORS, _fallback_scene, materials_rgb, smoothed
-from .timing import beat_period, beat_phase, eye_open, hash_noise, mouth_open, section_spans, title_close_window, title_window, video_size
+from .timing import beat_period, beat_phase, eye_open, hash_noise, line_words, section_spans, title_close_window, title_window, video_size
 
 SPOT = {"left": -0.95, "center": 0.0, "right": 0.95}
 MAX_CROWD = 8
+MAX_SATURATION = 1.18  # "vivid" was made for drawings; much more than this and real skin turns orange
 # Lighting styles: amounts are relative to the light already in the place. `side` is how far round from the camera the key light stands.
 LIGHTING = {
     "natural": dict(key=0.4, rim=0.45, side=42, key_color=(1.0, 0.96, 0.9), rim_color=(1.0, 0.97, 0.92), lift=1.0),
@@ -143,7 +144,8 @@ class Film:
         symbols = {n: wear.SymbolRig(n) for n in {c["symbol"][0] for c in cue_states if c["symbol"]}}
         for k, f in enumerate(self.f):
             f, x = int(f), float(t[k])
-            g.key(f, rules.blend_grades(kind, kind, 1.0, rules.grade_strength(self.energy[k])), 0.0)
+            look = rules.blend_grades(kind, kind, 1.0, rules.grade_strength(self.energy[k]))
+            g.key(f, look | {"saturate": min(MAX_SATURATION, look["saturate"])}, 0.0)
             tint = rules.cue_tint(cue_states[k])
             self.words["mvm_tint"] = [*materials_rgb(tint[0]), tint[1]] if tint else [1.0, 1.0, 1.0, 0.0]
             self.words.keyframe_insert('["mvm_tint"]', frame=f)
@@ -177,7 +179,7 @@ class Film:
             hat = ch.get("hat") if worn.get("hat") is None else (None if worn["hat"] == "none" else worn["hat"])
             accessories = ch.get("accessories") or [] if worn.get("accessories") is None else worn["accessories"]
             h = HEIGHT[gender] * (ch.get("build") or 1.0)
-            who = Human(f"p{j}", ch.get("colors") or DEFAULT_COLORS, hair, outfit, gender, h, hat=hat, accessories=accessories, age=ch.get("age") or "young", seed=zlib.crc32(c["character_id"].encode()), face=ch.get("face"), seated=c.get("action") == "sit")
+            who = Human(f"p{j}", ch.get("colors") or DEFAULT_COLORS, hair, outfit, gender, h, hat=hat, accessories=accessories, age=ch.get("age") or "young", seed=zlib.crc32(c["character_id"].encode()), face=ch.get("face"), seated=c.get("action") == "sit", weight=ch.get("weight"), muscle=ch.get("muscle"), ancestry=ch.get("ancestry"), eye_color=ch.get("eye_color"), freckles=ch.get("freckles"), makeup=ch.get("makeup"), facial_hair=ch.get("facial_hair"))
             action = c.get("action", "idle")
             sign = 1.0 if (c.get("facing") or "right") == "right" else -1.0
             target = c.get("looks_at")
@@ -232,6 +234,7 @@ class Film:
             p = perform.play(clip, sk, since, clips.CLIPS[take][3], action, self.beat_len, offset=phase, speed=lead_speed if action in filmplan.MOVERS else None)
             if take == "sit_ground":
                 perform.sit_down(p, sk, H)
+            perform.clear_hips(p, sk, who.arms_out)
             place = np.zeros((n, 3))
             place[:, 0], place[:, 1] = o["x"], o["y"]
             if action in filmplan.MOVERS:
@@ -310,10 +313,13 @@ class Film:
             blink = np.array([eye_open(x, j) for x in t])
             # The recorded blink stops at 0.15 open; close the lids fully.
             blink = np.clip((blink - 0.15) / 0.85, 0, 1)
-            sing = np.array([mouth_open(self.lines, x) for x in t]) if j == 0 and self.lines else np.zeros(n)
-            wide = np.array([hash_noise(seed + 90, x * 5) for x in t])
+            lips = None
+            if j == 0 and self.lines:  # the lead sings; louder passages open the mouth further
+                lips = visemes.track([w for line in self.lines for w in line_words(line)], t, self.fps)
+                lips["mouth-open"] = np.clip(lips["mouth-open"] * (0.75 + 0.45 * np.clip(self.energy, 0, 1)), 0, 1)
             strength = np.array([rules.expression_strength(e) for e in self.energy])
-            face = expression(mood, names, np.clip(strength, 0, 1.15) * 0.85, blink, sing, wide)
+            face = expression(mood, names, np.clip(strength, 0, 1.15) * 0.85, blink, lips)
+            face = uneven(face, t, zlib.crc32(c["character_id"].encode()) % 1000, down=-eyes[:, 1])
             who.animate(int(self.f[0]), o["p"], eyes, face, o["place"], o["yaws"])
             for k, f in enumerate(self.f):
                 who.hold(int(f), o["holding"][k])
@@ -342,7 +348,7 @@ class Film:
                 colors["top"], colors["accent"] = look.choice(colours[0]), look.choice(colours[1])
             if order:
                 outfit = order[n % len(order)]  # an even mix, however few they are
-                if outfit == "dress" and gender == "male":
+                if outfit in ("dress", "skirt") and gender == "male":
                     gender, hair = "female", look.choice(("long", "bun"))
                 if outfit == "armor":
                     hat = "helmet"

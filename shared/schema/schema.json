@@ -988,9 +988,13 @@
           "default": "short",
           "enum": [
             "none",
+            "buzz",
             "short",
             "long",
+            "curly",
+            "afro",
             "bun",
+            "braid",
             "hat",
             "hood"
           ],
@@ -1001,11 +1005,14 @@
           "default": "tee",
           "enum": [
             "tee",
+            "shirt",
             "coat",
             "dress",
+            "skirt",
             "hoodie",
             "jacket",
             "suit",
+            "sporty",
             "overalls",
             "robe",
             "armor"
@@ -1070,6 +1077,113 @@
             }
           ],
           "default": null
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": -1,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Slim to heavy",
+          "title": "Weight"
+        },
+        "muscle": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Soft to muscular",
+          "title": "Muscle"
+        },
+        "ancestry": {
+          "anyOf": [
+            {
+              "enum": [
+                "european",
+                "african",
+                "east_asian",
+                "mixed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ancestry"
+        },
+        "eye_color": {
+          "anyOf": [
+            {
+              "enum": [
+                "brown",
+                "dark_brown",
+                "amber",
+                "hazel",
+                "green",
+                "blue",
+                "gray"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Eye Color"
+        },
+        "freckles": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Freckles"
+        },
+        "facial_hair": {
+          "default": "none",
+          "enum": [
+            "none",
+            "stubble",
+            "mustache",
+            "goatee",
+            "beard",
+            "full_beard"
+          ],
+          "title": "Facial Hair",
+          "type": "string"
+        },
+        "makeup": {
+          "default": "none",
+          "enum": [
+            "none",
+            "natural",
+            "evening",
+            "dramatic"
+          ],
+          "title": "Makeup",
+          "type": "string"
         },
         "keep": {
           "default": false,
@@ -1259,6 +1373,38 @@
           "minimum": -1,
           "title": "Lips",
           "type": "number"
+        },
+        "cheekbones": {
+          "default": 0,
+          "description": "Flat to high",
+          "maximum": 1,
+          "minimum": -1,
+          "title": "Cheekbones",
+          "type": "number"
+        },
+        "brow": {
+          "default": 0,
+          "description": "Low and heavy to high",
+          "maximum": 1,
+          "minimum": -1,
+          "title": "Brow",
+          "type": "number"
+        },
+        "chin": {
+          "default": 0,
+          "description": "Small to strong",
+          "maximum": 1,
+          "minimum": -1,
+          "title": "Chin",
+          "type": "number"
+        },
+        "ears": {
+          "default": 0,
+          "description": "Small and close to large",
+          "maximum": 1,
+          "minimum": -1,
+          "title": "Ears",
+          "type": "number"
         }
       },
       "title": "FaceShape",
@@ -1430,18 +1576,21 @@
           "items": {
             "enum": [
               "tee",
+              "shirt",
               "coat",
               "dress",
+              "skirt",
               "hoodie",
               "jacket",
               "suit",
+              "sporty",
               "overalls",
               "robe",
               "armor"
             ],
             "type": "string"
           },
-          "maxItems": 9,
+          "maxItems": 12,
           "title": "Crowd Outfits",
           "type": "array"
         },
@@ -1881,11 +2030,14 @@
             {
               "enum": [
                 "tee",
+                "shirt",
                 "coat",
                 "dress",
+                "skirt",
                 "hoodie",
                 "jacket",
                 "suit",
+                "sporty",
                 "overalls",
                 "robe",
                 "armor"

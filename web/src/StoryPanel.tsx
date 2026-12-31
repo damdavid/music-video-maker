@@ -5,7 +5,7 @@ import { placeById, placePicture } from "./locations";
 import { Select } from "./Select";
 import { Tabs } from "./Tabs";
 import { fmtClock, fmtRange } from "./time";
-import { ACCESSORIES, AGES, EXPRESSIONS, FACE, GENDERS, HAIRS, HATS, HELD, ILLUSTRATIONS, OBJECT_SIZES, OUTFITS, SYMBOLS, legacyGender, words } from "./vocab";
+import { ACCESSORIES, AGES, ANCESTRIES, EXPRESSIONS, EYE_COLORS, FACE, FACIAL_HAIR, GENDERS, HAIRS, HATS, HELD, ILLUSTRATIONS, MAKEUP, OBJECT_SIZES, OUTFITS, SYMBOLS, legacyGender, words } from "./vocab";
 
 type Props = {
   board: Board;
@@ -142,7 +142,7 @@ function Cast({ board, filmed, hasKey, onAddKey }: { board: Board; filmed: boole
                 <label>Hair <Select value={c.hair ?? "short"} options={HAIRS} onChange={(v) => set({ hair: v })} /></label>
                 <label>Outfit <Select value={c.outfit ?? "tee"} options={OUTFITS} onChange={(v) => set({ outfit: v })} /></label>
                 <label>Hat <Select value={c.hat ?? "none"} options={["none", ...HATS] as const} label={words} onChange={(v) => set({ hat: v === "none" ? null : v })} /></label>
-                <label>Build <input type="range" min={0.85} max={1.15} step={0.01} value={c.build ?? 1} onChange={(e) => set({ build: Number(e.target.value) })} /></label>
+                <label title="Shorter to taller">Height <input type="range" min={0.85} max={1.15} step={0.01} value={c.build ?? 1} onChange={(e) => set({ build: Number(e.target.value) })} /></label>
               </div>
               <div className="row tight">
                 {COLOR_KEYS.map((k) => (
@@ -159,6 +159,7 @@ function Cast({ board, filmed, hasKey, onAddKey }: { board: Board; filmed: boole
                   );
                 })}
               </div>
+              {filmed && <Looks character={c} set={set} />}
               {filmed && <Face character={c} onChange={(face) => set({ face })} />}
               {!filmed && (
                 <div className="row tight">
@@ -194,10 +195,37 @@ function Cast({ board, filmed, hasKey, onAddKey }: { board: Board; filmed: boole
               Create from photo needs your Claude API key, and this browser doesn't have one saved. <button className="btn btn-secondary btn-small" onClick={onAddKey}>Add the key</button>
             </p>
           )}
-          <p className="hint">From a photo, Claude picks the closest hair, colours, clothes{filmed ? " and face shape" : ""}: a resemblance, not an exact likeness. The photo is sent to Claude with your key and isn't saved in the project. Use photos of people who are fine with that.</p>
+          <p className="hint">From a photo, Claude picks the closest hair, colours, clothes{filmed ? ", build and face shape" : ""}: a resemblance, not an exact likeness. The photo is sent to Claude with your key and isn't saved in the project. Use photos of people who are fine with that.</p>
         </>
       )}
     </>
+  );
+}
+
+/** Body and looks in a film. What is left on "natural" varies from person to person by itself. */
+function Looks({ character: c, set }: { character: Character; set: (patch: Partial<Character>) => void }) {
+  const slider = (k: "weight" | "muscle" | "freckles", name: string, low: string, high: string, min: number, rest: number) => {
+    const v = c[k];
+    return (
+      <label title={`${low} to ${high}`}>
+        {name} <input type="range" min={min} max={1} step={0.05} value={v ?? rest} aria-valuetext={v == null ? "natural variation" : `${v}, from ${low} to ${high}`} onChange={(e) => set({ [k]: Number(e.target.value) })} />
+        {v == null ? <span className="hint">natural</span> : <button type="button" className="btn btn-ghost btn-small" aria-label={`${name}: back to natural`} onClick={() => set({ [k]: null })}>Reset</button>}
+      </label>
+    );
+  };
+  return (
+    <details>
+      <summary>Body and looks</summary>
+      <div className="fields">
+        {slider("weight", "Weight", "slim", "heavy", -1, 0)}
+        {slider("muscle", "Muscle", "soft", "muscular", 0, 0.25)}
+        <label title="Shapes the face and picks the skin; left alone, it goes by the skin colour">Ancestry <Select value={c.ancestry ?? "from skin colour"} options={["from skin colour", ...ANCESTRIES] as const} label={words} onChange={(v) => set({ ancestry: v === "from skin colour" ? null : v })} /></label>
+        <label>Eyes <Select value={c.eye_color ?? "natural"} options={["natural", ...EYE_COLORS] as const} label={words} onChange={(v) => set({ eye_color: v === "natural" ? null : v })} /></label>
+        <label>Facial hair <Select value={c.facial_hair ?? "none"} options={FACIAL_HAIR} label={words} onChange={(v) => set({ facial_hair: v })} /></label>
+        <label>Makeup <Select value={c.makeup ?? "none"} options={MAKEUP} onChange={(v) => set({ makeup: v })} /></label>
+        {slider("freckles", "Freckles", "none", "many", 0, 0)}
+      </div>
+    </details>
   );
 }
 

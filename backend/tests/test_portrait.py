@@ -99,16 +99,45 @@ def test_every_face_setting_moves_shapes_the_pack_has():
     assert set(faces.TARGETS) <= set(assets.TARGETS) and len(assets.TARGETS) == len(set(assets.TARGETS))
     for name in faces.SHAPES:
         down, up = faces.amounts({name: -1}), faces.amounts({name: 0.5})
-        assert down and up and all(t.endswith("-decr") for t in down) and all(t.endswith("-incr") and 0 < x <= 0.5 for t, x in up.items())
+        assert down and up and not set(down) & set(up) and all(0 < x <= 0.5 for x in up.values())
+        assert set(down) | set(up) <= set(faces.TARGETS)
     assert faces.amounts({}) == faces.amounts({"jaw": 0, "eyes": None}) == {}
     assert faces.amounts({"jaw": -9}) == faces.amounts({"jaw": -1})
 
 
-def test_an_older_pack_gets_the_missing_shapes_only_when_a_face_is_chosen(monkeypatch, tmp_path):
+def test_an_older_pack_is_completed_and_does_without_when_offline(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(assets, "MPFB", tmp_path)
     got = []
-    monkeypatch.setattr(assets, "_get", lambda url, dest, *a: got.append(dest) or dest)
-    assets.fetch_faces([{"id": "a"}, {"id": "b", "face": None}])
-    assert got == []
-    assets.fetch_faces([{"id": "a"}, {"id": "b", "face": {"jaw": 0.2}}])
-    assert {p.relative_to(tmp_path / "targets").as_posix() for p in got} == {f"{t}.target.gz" for t in faces.TARGETS}
+
+    def get(url, dest, *a):
+        got.append(dest)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.touch()
+        return dest
+
+    monkeypatch.setattr(assets, "_get", get)
+    assets.fetch_extras()
+    assert {p.relative_to(tmp_path / "targets").as_posix() for p in got} == {f"{t}.target.gz" for t in assets.TARGETS}
+    got.clear()
+    assets.fetch_extras()
+    assert got == []  # nothing is fetched twice
+
+    def fail(*a):
+        raise assets.FetchError("no connection")
+
+    monkeypatch.setattr(assets, "MPFB", tmp_path / "other")
+    monkeypatch.setattr(assets, "_get", fail)
+    assets.fetch_extras()
+    assert "no connection" in capsys.readouterr().err
+
+
+def test_looks_from_a_photo_are_checked_and_ancestry_is_never_taken_from_it():
+    client = FakeClient(_portrait(facial_hair="Full beard", eye_color="hazel", makeup="glitter", weight=-4, muscle=0.6, ancestry="european", hair="curly"))
+    made = character_from_photo(JPEG, "image/jpeg", client)
+    assert (made.facial_hair, made.eye_color, made.makeup, made.weight, made.muscle, made.hair) == ("full_beard", "hazel", "none", -1, 0.6, "curly")
+    assert made.ancestry is None and made.freckles is None
+
+
+def test_characters_made_before_the_looks_were_choices_still_load():
+    old = Character.model_validate({"id": "char_1", "colors": COLORS, "face": {"lips": 0.5}})
+    assert old.weight is None and old.facial_hair == "none" and old.face.ears == 0
