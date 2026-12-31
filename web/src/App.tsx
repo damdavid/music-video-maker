@@ -3,6 +3,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { videoSize } from "video/src/size";
 import type { AnalysisData, Lyrics, Meta, Pictures, ProcessStatus, Scene, SectionEdit, Settings, Storyboard, StylePlan } from "../../shared/types";
 import {
+  type Clip,
   audioUrl,
   createProject,
   createStylePlan,
@@ -31,7 +32,7 @@ import { useApiKey } from "./apiKey";
 import { savable, WithBoard } from "./board";
 import { DebugView } from "./DebugView";
 import { DetailsForm } from "./DetailsForm";
-import { ExportPanel } from "./ExportPanel";
+import { ExportPanel, FIRST_PREVIEW } from "./ExportPanel";
 import { FolderBrowser } from "./FolderBrowser";
 import { Home } from "./Home";
 import { Inspector } from "./Inspector";
@@ -113,6 +114,7 @@ export function App() {
   const timing = useAutosave(projectId, lyricsData, saveLyrics, busy);
   const look = useAutosave(projectId, plan, saveStylePlan, busy);
   const castPictures = usePictures(projectId);
+  const [preview, setPreview] = useState<{ project: string | null; clip: Clip }>({ project: null, clip: FIRST_PREVIEW });
   const story = useAutosave(projectId, storyboard, (id, b) => saveStoryboard(id, savable(b, sections.length)), busy || drawing);
   const saves = [details, timing, look, story];
   const saveError = saves.find((s) => s.state === "error")?.error;
@@ -506,7 +508,7 @@ export function App() {
                 onShow={showAt}
               />
             )}
-            {step === "render" && analysis && <ExportPanel projectId={projectId} settings={settings} onSettings={setSettings} width={width} height={height} duration={analysis.duration} flush={flushAll} onOpenSettings={() => setPanel("settings")} />}
+            {step === "render" && analysis && <ExportPanel key={projectId} projectId={projectId} sections={sections} fps={fps} player={playerRef} preview={preview.project === projectId ? preview.clip : FIRST_PREVIEW} onPreview={(clip) => setPreview({ project: projectId, clip })} settings={settings} onSettings={setSettings} width={width} height={height} duration={analysis.duration} flush={flushAll} onOpenSettings={() => setPanel("settings")} />}
           </main>
 
           {analysis && inputProps && (

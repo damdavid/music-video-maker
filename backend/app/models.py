@@ -530,6 +530,7 @@ class RenderStatus(BaseModel):
     state: Literal["queued", "bundling", "rendering", "encoding", "done", "error"]
     progress: float = Field(ge=0, le=1)
     clip: bool = False
+    start: float = Field(default=0, ge=0, description="Where in the song a clip begins, in seconds")
     error: str | None = None
     width: int | None = None
     height: int | None = None

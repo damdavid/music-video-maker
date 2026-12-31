@@ -198,7 +198,7 @@ const estimated = (basis: string, k = 1) => ({
 });
 
 test("the render step says how long each quality should take, and timing frames sharpens it", async () => {
-  const url = "GET /api/projects/p1/render/estimate?clip=15";
+  const url = "GET /api/projects/p1/render/estimate?clip=30&start=0";
   answers[url] = estimated("none");
   await click("Night Drive");
   await click("Render");
@@ -381,4 +381,22 @@ test("a picture that can't be made says why", async () => {
   await click("See this person");
   expect(host.textContent).toContain("something else is being rendered");
   expect(button("See this person").hasAttribute("disabled")).toBe(false);
+});
+
+test("a preview can start anywhere, and its length and start are kept while looking elsewhere", async () => {
+  await click("Night Drive");
+  await click("Render");
+  await change(field("Length"), "15"); // of a song of 20 seconds
+  await change(field("Start time"), "4");
+  await settle(1000);
+  expect(calls.at(-1)!.url).toBe("/api/projects/p1/render/estimate?clip=15&start=4");
+  expect(host.textContent).toContain("0:04 to 0:19");
+  await click("Start at the playhead"); // frame 60 of the stand-in player
+  expect(host.textContent).toContain("0:02 to 0:17");
+  await click("Scenes");
+  await click("Render");
+  expect(field("Start time").value).toBe("2");
+  answers["POST /api/projects/p1/render?seconds=15&start=2"] = { state: "done", progress: 1, clip: true, start: 2 };
+  await click("Render this preview");
+  expect(host.textContent).toContain("Download preview from 0:02");
 });

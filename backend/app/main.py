@@ -700,22 +700,24 @@ def cast_picture(project_id: str, character_id: str, view: Literal["full", "face
 
 
 @app.post("/projects/{project_id}/render", status_code=202)
-def start_render(project_id: str, seconds: float | None = Query(None, gt=0, le=3600)) -> RenderStatus:
-    """Renders the MP4 in the background; `seconds` renders only that many seconds from the start."""
+def start_render(project_id: str, seconds: float | None = Query(None, gt=0, le=3600), start: float = Query(0, ge=0)) -> RenderStatus:
+    """Renders the MP4 in the background; `seconds` renders only that many seconds of it, from `start`."""
     project = _load(project_id)
     analysis = _analysis_or_409(project_id)
     if project.settings.renderer == "slideshow" and not project.pictures.slides:
         raise HTTPException(422, "add at least one slide picture to render a slideshow")
+    begin = _clip_start(analysis, seconds, start)
     props = _render_props(project, analysis)
     kind = _render_kind(project)
     quality = estimate.quality_of(kind, project.settings.quality)
-    spans = estimate.work(kind, quality, project, analysis, _optional_storyboard(project_id), seconds)
+    spans = estimate.work(kind, quality, project, analysis, _optional_storyboard(project_id), seconds, begin)
     ratio, basis = estimate.speed(PROJECTS_DIR, kind, quality, seconds is not None)
     root, predicted = PROJECTS_DIR, estimate.START_S[kind] + estimate.seconds(spans)
     try:
         job = render.start(
             project_id, _dir(project_id) / "out", props, seconds, estimate.Countdown(spans, ratio, basis),
             lambda took: estimate.record(root, kind, quality, "render" if seconds is None else "clip", predicted, took),
+            begin,
         )
     except render.RenderBusy as e:
         raise HTTPException(409, str(e)) from e
@@ -735,11 +737,17 @@ def _render_kind(project: Project) -> str:
     return estimate.kind_of(project.settings.renderer, render.realism_status().ready and os.environ.get("MVM_STYLE") != "drawn")
 
 
+def _clip_start(analysis: AnalysisData, seconds: float | None, start: float) -> float:
+    """Early enough for the clip to have its full length; one that is longer than the song starts with it."""
+    return min(start, max(0.0, analysis.duration - seconds)) if seconds else 0.0
+
+
 @app.get("/projects/{project_id}/render/estimate")
-def render_estimate(project_id: str, clip: float = Query(15, gt=0, le=3600)) -> RenderEstimate:
-    """How long the whole video, and its first `clip` seconds, should take on this computer at each quality."""
+def render_estimate(project_id: str, clip: float = Query(30, gt=0, le=3600), start: float = Query(0, ge=0)) -> RenderEstimate:
+    """How long the whole video, and `clip` seconds of it from `start`, should take on this computer at each quality."""
     project = _load(project_id)
-    out = estimate.estimate(PROJECTS_DIR, _render_kind(project), project, _analysis_or_409(project_id), _optional_storyboard(project_id), clip)
+    analysis = _analysis_or_409(project_id)
+    out = estimate.estimate(PROJECTS_DIR, _render_kind(project), project, analysis, _optional_storyboard(project_id), clip, _clip_start(analysis, clip, start))
     job = jobs.JOBS.get((project_id, "estimate"))
     out.measuring = job.status() if job else None
     return out

@@ -1,6 +1,7 @@
 import json
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -55,7 +56,7 @@ def api(tmp_path, monkeypatch):
 def _use_script(monkeypatch, tmp_path, source):
     script = tmp_path / "fake_render.py"
     script.write_text(source)
-    monkeypatch.setattr(render, "render_command", lambda props, out, seconds, renderer="remotion": [sys.executable, str(script), "--props", str(props), "--out", str(out)] + (["--seconds", str(seconds)] if seconds else []))
+    monkeypatch.setattr(render, "render_command", lambda props, out, seconds, renderer="remotion", *_: [sys.executable, str(script), "--props", str(props), "--out", str(out)] + (["--seconds", str(seconds)] if seconds else []))
 
 
 def test_build_props_respects_lyric_toggle_and_audio_url():
@@ -93,6 +94,27 @@ def test_clip_render_passes_seconds_and_uses_separate_file(api, monkeypatch):
     assert json.loads(client.get(f"/projects/{pid}/render/video?clip=true").content)["seconds"] == "15.0"
     assert client.get(f"/projects/{pid}/render/video").status_code == 404  # full video untouched
     assert client.post(f"/projects/{pid}/render?seconds=0").status_code == 422
+    assert client.post(f"/projects/{pid}/render?seconds=5&start=-1").status_code == 422
+
+
+def test_a_clip_can_start_anywhere_but_keeps_its_length(api, monkeypatch):
+    client, pid, _ = api
+    seen = []
+    monkeypatch.setattr(render, "start", lambda p, out, props, seconds, countdown, done, begin: seen.append((seconds, begin, countdown.frames)) or render.RenderJob(project_id=p, output=out / "v.mp4", clip=True, begin=begin))
+    length, fps = _analysis().duration, 30
+    assert client.post(f"/projects/{pid}/render?seconds=1&start=0.5").json()["start"] == 0.5
+    client.post(f"/projects/{pid}/render?seconds=1&start=9999")
+    client.post(f"/projects/{pid}/render?seconds=100&start=1")
+    client.post(f"/projects/{pid}/render?start=1")  # the whole video has no start
+    assert seen == [(1, 0.5, fps), (1, length - 1, fps), (100, 0, length * fps), (None, 0, length * fps)]
+
+
+def test_the_start_reaches_either_renderer(monkeypatch):
+    monkeypatch.setattr(render, "find_blender", lambda: "blender")
+    for renderer in ("blender", "remotion"):
+        cmd = render.render_command(Path("p"), Path("o"), 30, renderer, 62.0)
+        assert cmd[cmd.index("--seconds") + 1] == "30" and cmd[cmd.index("--from") + 1] == "62.0"
+        assert "--from" not in render.render_command(Path("p"), Path("o"), 30, renderer)
 
 
 def test_renderer_error_message_is_surfaced(api, monkeypatch):

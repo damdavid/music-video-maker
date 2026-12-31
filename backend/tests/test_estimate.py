@@ -35,6 +35,8 @@ def test_every_frame_is_counted_once_whatever_the_sections_do():
         assert sum(s.frames for s in estimate.work("film", "fast", _project(), _analysis(cuts=cuts), None)) == 6000
     assert sum(s.frames for s in estimate.work("film", "fast", _project(), _analysis(), None, 15)) == 450
     assert sum(s.frames for s in estimate.work("film", "fast", _project(), _analysis(duration=9, cuts=(0, 9)), None, 15)) == 270
+    # A clip across a cut costs what those two scenes do.
+    assert [s.frames for s in estimate.work("film", "fast", _project(), _analysis(), None, 30, 40)] == [300, 600]
 
 
 def test_length_quality_size_and_people_all_cost_time():

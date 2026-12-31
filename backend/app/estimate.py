@@ -84,8 +84,8 @@ def quality_of(kind: str, quality: str) -> str | None:
     return quality if kind in ("film", "drawn3d") else None
 
 
-def work(kind: str, quality: str | None, project: Project, analysis: AnalysisData, board: Storyboard | None, clip: float | None = None) -> list[Span]:
-    """The frames of the video (or of its first `clip` seconds), scene by scene, with what each should cost."""
+def work(kind: str, quality: str | None, project: Project, analysis: AnalysisData, board: Storyboard | None, clip: float | None = None, begin: float = 0.0) -> list[Span]:
+    """The frames of the video (or of `clip` seconds of it from `begin`), scene by scene, with what each should cost."""
     s = project.settings
     each = FRAME_S[(kind, quality)][clip is not None]
     if quality is None:
@@ -93,14 +93,16 @@ def work(kind: str, quality: str | None, project: Project, analysis: AnalysisDat
     short = 720 if s.resolution == "720p" else 1080
     pixels = short * short * (1.0 if s.aspect == "1:1" else 16 / 9)
     each *= FIXED + (1 - FIXED) * pixels / PIXELS
-    length = min(analysis.duration, clip) if clip is not None else analysis.duration
-    total = max(1, round(length * s.fps))
+    total = max(1, round(analysis.duration * s.fps))
+    lo = min(round(begin * s.fps), total - 1) if clip is not None else 0
+    hi = min(total, lo + max(1, round(clip * s.fps))) if clip is not None else total
     if kind != "film" or not analysis.sections:
-        return [Span(total, 0.0, each)]
+        return [Span(hi - lo, 0.0, each)]
     scenes = {x.section_ref: x for x in board.scenes} if board else {}
     starts = [0, *(min(total, round(x.start * s.fps)) for x in analysis.sections[1:]), total]
     spans = []
     for i, (a, b) in enumerate(zip(starts, starts[1:])):
+        a, b = max(a, lo), min(b, hi)
         if b <= a:
             continue
         scene = scenes.get(i)
@@ -175,13 +177,13 @@ def _range(likely: float, basis: str) -> TimeRange:
     return TimeRange(low=likely / x, likely=likely, high=likely * x)
 
 
-def estimate(root: Path, kind: str, project: Project, analysis: AnalysisData, board: Storyboard | None, clip: float) -> RenderEstimate:
+def estimate(root: Path, kind: str, project: Project, analysis: AnalysisData, board: Storyboard | None, clip: float, begin: float = 0.0) -> RenderEstimate:
     rows = []
     for quality in QUALITIES if quality_of(kind, "fast") else (None,):
         ranges = []
         for length in (None, clip):
             ratio, basis = speed(root, kind, quality, length is not None)
-            ranges.append(_range(ratio * (START_S[kind] + seconds(work(kind, quality, project, analysis, board, length))), basis))
+            ranges.append(_range(ratio * (START_S[kind] + seconds(work(kind, quality, project, analysis, board, length, begin))), basis))
         rows.append(QualityEstimate(quality=quality, basis=speed(root, kind, quality)[1], video=ranges[0], clip=ranges[1]))
     return RenderEstimate(machine=machine(), qualities=rows)
 
