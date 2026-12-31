@@ -1,5 +1,5 @@
 import { getApiKey } from "./apiKey";
-import type { AnalysisData, Character, Lyrics, Meta, Pictures, ProcessStatus, Project, ProjectSummary, RealismStatus, RenderStatus, SceneRedo, SectionEdit, SectionsApplied, Settings, Storyboard, StylePlan, StyleSection } from "../../shared/types";
+import type { AnalysisData, Character, Lyrics, Meta, Pictures, ProcessStatus, Project, ProjectSummary, RealismStatus, RenderEstimate, RenderStatus, SceneRedo, SectionEdit, SectionsApplied, Settings, Storyboard, StylePlan, StyleSection } from "../../shared/types";
 
 const BASE = "/api";
 
@@ -94,6 +94,15 @@ export async function startRender(id: string, seconds?: number): Promise<RenderS
 export async function renderStatus(id: string): Promise<RenderStatus | null> {
   const res = await request(`${BASE}/projects/${id}/render`);
   return res.status === 404 ? null : json(res);
+}
+
+export async function renderEstimate(id: string, clip: number): Promise<RenderEstimate> {
+  return json(await request(`${BASE}/projects/${id}/render/estimate?clip=${clip}`));
+}
+
+/** Times a few frames of the project on this computer, in the background. */
+export async function measureRender(id: string): Promise<ProcessStatus> {
+  return json(await request(`${BASE}/projects/${id}/render/estimate`, { method: "POST" }));
 }
 
 /** The finished frame at a moment, as the realistic renderer draws it. */

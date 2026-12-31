@@ -146,7 +146,7 @@ def test_the_render_gets_each_picture_by_url_and_by_path(api, tmp_path, monkeypa
 
     client, root, pid = api
     seen = {}
-    monkeypatch.setattr(render, "start", lambda pid, out, props, seconds: seen.update(props=props) or render.RenderJob(project_id=pid, output=out / "v.mp4", clip=False))
+    monkeypatch.setattr(render, "start", lambda pid, out, props, seconds, *_: seen.update(props=props) or render.RenderJob(project_id=pid, output=out / "v.mp4", clip=False))
     (root / pid / "analysis.json").write_text(_analysis().model_dump_json())
     cover = put_cover(client, pid).json()["cover"]
     assert client.post(f"/projects/{pid}/render").status_code == 202
@@ -160,7 +160,7 @@ def test_the_slideshow_will_not_render_without_slides(api, monkeypatch):
     from tests.test_style_plan import _analysis
 
     client, root, pid = api
-    monkeypatch.setattr(render, "start", lambda pid, out, props, seconds: render.RenderJob(project_id=pid, output=out / "v.mp4", clip=False))
+    monkeypatch.setattr(render, "start", lambda pid, out, props, seconds, *_: render.RenderJob(project_id=pid, output=out / "v.mp4", clip=False))
     (root / pid / "analysis.json").write_text(_analysis().model_dump_json())
     client.put(f"/projects/{pid}/settings", json=Settings(renderer="slideshow").model_dump())
     refused = client.post(f"/projects/{pid}/render")

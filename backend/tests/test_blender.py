@@ -67,7 +67,7 @@ def test_render_route_hands_blender_the_audio_file_and_the_renderer(tmp_path, mo
 
     monkeypatch.setattr(main, "PROJECTS_DIR", tmp_path)
     seen = {}
-    monkeypatch.setattr(render, "start", lambda pid, out, props, seconds: seen.update(props=props) or render.RenderJob(project_id=pid, output=out / "v.mp4", clip=False))
+    monkeypatch.setattr(render, "start", lambda pid, out, props, seconds, *_: seen.update(props=props) or render.RenderJob(project_id=pid, output=out / "v.mp4", clip=False))
     client = make_client()
     pid = client.post("/projects", files={"audio": ("a.mp3", b"x")}).json()["id"]
     (tmp_path / pid / "analysis.json").write_text(_analysis().model_dump_json())

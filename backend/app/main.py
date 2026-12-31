@@ -1,3 +1,4 @@
+import os
 import shutil
 import subprocess
 import tempfile
@@ -18,9 +19,9 @@ from starlette.background import BackgroundTask
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from app import illustrate, jobs, lrc, pictures, pipeline, portrait, projects_store, render
+from app import estimate, illustrate, jobs, lrc, pictures, pipeline, portrait, projects_store, render
 from app import lyrics_repair, sections as section_edits
-from app.models import AnalysisData, Character, Lyrics, Meta, Pictures, ProcessStatus, Project, ProjectSummary, RealismStatus, RenderStatus, Scene, SceneRedo, SectionEdit, SectionsApplied, Settings, Storyboard, StylePlan, StyleSection
+from app.models import AnalysisData, Character, Lyrics, Meta, Pictures, ProcessStatus, Project, ProjectSummary, RealismStatus, RenderEstimate, RenderStatus, Scene, SceneRedo, SectionEdit, SectionsApplied, Settings, Storyboard, StylePlan, StyleSection
 from app.projects_store import write_atomic
 from app.storyboard import generate_storyboard, regenerate_scene
 from app.style_plan import StyleError, generate_plan, regenerate_section
@@ -681,8 +682,16 @@ def start_render(project_id: str, seconds: float | None = Query(None, gt=0, le=3
     if project.settings.renderer == "slideshow" and not project.pictures.slides:
         raise HTTPException(422, "add at least one slide picture to render a slideshow")
     props = _render_props(project, analysis)
+    kind = _render_kind(project)
+    quality = estimate.quality_of(kind, project.settings.quality)
+    spans = estimate.work(kind, quality, project, analysis, _optional_storyboard(project_id), seconds)
+    ratio, basis = estimate.speed(PROJECTS_DIR, kind, quality, seconds is not None)
+    root, predicted = PROJECTS_DIR, estimate.START_S[kind] + estimate.seconds(spans)
     try:
-        job = render.start(project_id, _dir(project_id) / "out", props, seconds)
+        job = render.start(
+            project_id, _dir(project_id) / "out", props, seconds, estimate.Countdown(spans, ratio, basis),
+            lambda took: estimate.record(root, kind, quality, "render" if seconds is None else "clip", predicted, took),
+        )
     except render.RenderBusy as e:
         raise HTTPException(409, str(e)) from e
     return job.status()
@@ -695,6 +704,47 @@ def render_status(project_id: str) -> RenderStatus:
     if job is None:
         raise HTTPException(404, "no render started")
     return job.status()
+
+
+def _render_kind(project: Project) -> str:
+    return estimate.kind_of(project.settings.renderer, render.realism_status().ready and os.environ.get("MVM_STYLE") != "drawn")
+
+
+@app.get("/projects/{project_id}/render/estimate")
+def render_estimate(project_id: str, clip: float = Query(15, gt=0, le=3600)) -> RenderEstimate:
+    """How long the whole video, and its first `clip` seconds, should take on this computer at each quality."""
+    project = _load(project_id)
+    out = estimate.estimate(PROJECTS_DIR, _render_kind(project), project, _analysis_or_409(project_id), _optional_storyboard(project_id), clip)
+    job = jobs.JOBS.get((project_id, "estimate"))
+    out.measuring = job.status() if job else None
+    return out
+
+
+@app.post("/projects/{project_id}/render/estimate", status_code=202)
+def measure_render(project_id: str) -> ProcessStatus:
+    """Times a few frames of this project in the background, so its estimate rests on this computer's real speed."""
+    project = _load(project_id)
+    analysis = _analysis_or_409(project_id)
+    if project.settings.renderer == "slideshow" and not project.pictures.slides:
+        raise HTTPException(422, "add at least one slide picture to render a slideshow")
+    props, kind, board = _render_props(project, analysis), _render_kind(project), _optional_storyboard(project_id)
+    root, out_dir = PROJECTS_DIR, _dir(project_id) / "out"
+
+    def run(job: jobs.ProcessJob) -> None:
+        counted: dict[str | None, list[float]] = {}
+        for s in render.measure(job, out_dir, props):
+            quality = estimate.quality_of(kind, s.get("quality"))
+            spans = estimate.work(kind, quality, project, analysis, board)
+            sums = counted.setdefault(quality, [0.0, 0.0])
+            sums[0] += sum(estimate.cost_at(spans, f) for f in s["frames"])
+            sums[1] += sum(s["seconds"])
+        for quality, (predicted, took) in counted.items():
+            estimate.record(root, kind, quality, "sample", predicted, took)
+
+    try:
+        return jobs.start(project_id, run, "estimate").status()
+    except jobs.Busy as e:
+        raise HTTPException(409, str(e)) from e
 
 
 @app.get("/projects/{project_id}/render/video")
