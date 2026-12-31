@@ -169,7 +169,8 @@ export type Name = string;
 export type Description = string;
 export type Gender = ("male" | "female") | null;
 export type Age = "young" | "middle" | "old";
-export type Hair = "none" | "buzz" | "short" | "long" | "curly" | "afro" | "bun" | "braid" | "hat" | "hood";
+export type Hair =
+  "none" | "buzz" | "short" | "frazzled" | "long" | "curly" | "afro" | "bun" | "braid" | "hat" | "hood";
 export type Outfit =
   | "tee"
   | "shirt"

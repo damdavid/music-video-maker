@@ -16,7 +16,7 @@ export const WEATHERS = ["clear", "rain", "snow", "fog"] as const satisfies read
 export const ACTIONS = ["idle", "walk", "run", "sit", "wave", "look_up", "reach", "dance", "jump", "slump", "point", "lean", "cross_arms", "cheer"] as const satisfies readonly Action[];
 export const EXPRESSIONS = ["neutral", "happy", "sad", "surprised", "calm", "determined"] as const satisfies readonly NonNullable<Expression>[];
 export const PLACEMENTS = ["left", "center", "right"] as const satisfies readonly Placement[];
-export const HAIRS = ["none", "buzz", "short", "long", "curly", "afro", "bun", "braid", "hat", "hood"] as const satisfies readonly Hair[];
+export const HAIRS = ["none", "buzz", "short", "frazzled", "long", "curly", "afro", "bun", "braid", "hat", "hood"] as const satisfies readonly Hair[];
 export const OUTFITS = ["tee", "shirt", "coat", "dress", "skirt", "hoodie", "jacket", "suit", "sporty", "overalls", "robe", "armor", "BoM-robe", "BoM-open-robe", "BoM-striped-robe", "BoM-vest", "BoM-tunic", "BoM-jerkin", "BoM-tabard"] as const satisfies readonly Outfit[];
 /** The colours these outfits have in the pictures they were made after: outer garment, the one beneath, and edges, belt and cord. */
 export const OUTFIT_COLORS: Partial<Record<Outfit, { top: string; bottom: string; accent: string }>> = {

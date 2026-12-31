@@ -33,8 +33,8 @@ OUTFITS = {
     },
 }
 HAIR = {
-    "male": {"short": ("short02", "short04", "short03", "short01"), "long": ("bob01",), "bun": ("ponytail01",), "hat": ("short04",), "hood": ("short02",), "buzz": ("short04",), "curly": ("bob01",), "afro": ("afro01",), "braid": ("ponytail01",)},
-    "female": {"short": ("bob01", "bob02", "short03"), "long": ("long01",), "bun": ("ponytail01", "braid01"), "hat": ("bob01",), "hood": ("bob01",), "buzz": ("short04",), "curly": ("bob02",), "afro": ("afro01",), "braid": ("braid01",)},
+    "male": {"short": ("short02", "short04", "short03", "short01"), "frazzled": ("short02", "short04", "short03", "short01"), "long": ("bob01",), "bun": ("ponytail01",), "hat": ("short04",), "hood": ("short02",), "buzz": ("short04",), "curly": ("bob01",), "afro": ("afro01",), "braid": ("ponytail01",)},
+    "female": {"short": ("bob01", "bob02", "short03"), "frazzled": ("bob01", "bob02", "short03"), "long": ("long01",), "bun": ("ponytail01", "braid01"), "hat": ("bob01",), "hood": ("bob01",), "buzz": ("short04",), "curly": ("bob02",), "afro": ("afro01",), "braid": ("braid01",)},
 }
 # The helper surfaces of the base mesh that garments without a file are cut from.
 TIGHTS, SKIRT = (15328, 18002), (18002, 18722)

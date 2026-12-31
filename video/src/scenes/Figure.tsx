@@ -222,6 +222,9 @@ export const Figure = ({ pose, colors, hair, outfit, hat, accessories = [], gend
   const hairCap = (
     <g>
       <path d="M -1.0 0.62 C -1.28 -0.95 -0.4 -1.36 0.35 -1.26 C 0.95 -1.18 1.16 -0.6 1.04 -0.12 C 0.82 -0.58 0.3 -0.72 -0.1 -0.5 C -0.5 -0.34 -0.78 -0.02 -0.78 0.28 Z" fill={c.hair} {...edge} strokeWidth={(2 * OW) / r} />
+      {/* Tufts that won't lie down. Most hats cover them. */}
+      {hair === "frazzled" && (!hat || hat === "BoM-headband") && <path d="M -0.95 -0.62 L -1.2 -1.12 L -0.74 -1.0 L -0.8 -1.5 L -0.36 -1.2 L -0.16 -1.68 L 0.1 -1.24 L 0.5 -1.58 L 0.52 -1.18 L 1.02 -1.3 L 0.9 -0.78 C 0.4 -1.1 -0.4 -1.05 -0.95 -0.62 Z" fill={c.hair} {...edge} strokeWidth={(2 * OW) / r} />}
+      {hair === "frazzled" && (!hat || hat === "BoM-headband") && <path d="M -0.9 -0.5 C -0.5 -1.15 0.5 -1.2 0.95 -0.7 C 0.4 -0.85 -0.4 -0.8 -0.9 -0.5 Z" fill={c.hair} />}
       {!flat && <path d="M -0.7 -0.95 C -0.3 -1.2 0.3 -1.22 0.62 -1.05 C 0.2 -1.0 -0.3 -0.85 -0.7 -0.95 Z" fill={shade(c.hair, 12)} />}
     </g>
   );
