@@ -49,14 +49,15 @@ export function LookPanel({ plan, busy, error, hasKey, filmed, onGenerate, onCha
               {g.palette.map((c, i) => <input key={i} type="color" className="big" aria-label={`Palette color ${i + 1}`} value={c} onChange={(e) => set({ palette: g.palette.map((p, j) => (j === i ? e.target.value : p)) })} />)}
             </div>
             {filmed && <p className="hint">The film takes its color from its places and grades. The last color here marks the words being sung.</p>}
-            {!filmed && (
-              <div className="fields">
+            <div className="fields">
+              {!filmed && <>
                 <label>Finish <Select value={g.look ?? "clean"} options={LOOKS} label={(v) => (v === "riso" ? "riso print" : v)} onChange={(v) => set({ look: v })} /></label>
                 <label>Abstract background <Select value={g.background_preset} options={VISUAL_PRESETS} label={words} onChange={(v) => set({ background_preset: v })} /></label>
-                <label>Grain <input type="range" min={0} max={1} step={0.05} value={g.grain ?? 0} onChange={(e) => set({ grain: Number(e.target.value) })} /></label>
-                <label>Vignette <input type="range" min={0} max={1} step={0.05} value={g.vignette ?? 0} onChange={(e) => set({ vignette: Number(e.target.value) })} /></label>
-              </div>
-            )}
+              </>}
+              <label>Grain <input type="range" min={0} max={1} step={0.05} value={g.grain ?? 0} onChange={(e) => set({ grain: Number(e.target.value) })} /></label>
+              <label>Vignette <input type="range" min={0} max={1} step={0.05} value={g.vignette ?? 0} onChange={(e) => set({ vignette: Number(e.target.value) })} /></label>
+            </div>
+            {filmed && <p className="hint">Film grain and darker corners, as from a real camera. The player doesn't show them: use <em>Film this moment</em>.</p>}
           </section>
           {!filmed && (
             <section className="panel">

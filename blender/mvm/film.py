@@ -153,7 +153,8 @@ class Film:
         self._lights(style, cam, pulse)
         falls = precipitation.build(weather, (0.0, 0.0, 0.0), self.cam, seed, light=self.place.level * (1.6 if weather == "rain" else 1.1)) if weather in ("rain", "snow") and location["setting"] != "room" else []
         has_words = self._text(f0, f1)
-        g = grading.Grade(scene, film=True, words=self.words if has_words else None)
+        finish = self.plan.get("global") or {"grain": 0.2, "vignette": 0.25}
+        self.grade = g = grading.Grade(scene, film=True, words=self.words if has_words else None, white=self.place.white, grain=finish.get("grain") or 0.0, vignette=finish.get("vignette") or 0.0)
         kind = (self.styles.get(i) or {}).get("grade") or "none"
         symbols = {n: wear.SymbolRig(n) for n in {c["symbol"][0] for c in cue_states if c["symbol"]}}
         for k, f in enumerate(self.f):

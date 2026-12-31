@@ -5,7 +5,7 @@ Run: blender -b --factory-startup --python blender/render.py -- --props props.js
 With the realism pack installed (blender/fetch_assets.py) each section is built and rendered on its own and the pieces are
 joined; without it, or with MVM_STYLE=drawn, the simpler drawn world of mvm/scene.py is rendered in one go.
 Both are filmed in short stretches kept beside --out until the video is whole, so a render that was interrupted carries on from
-the last finished one when it is started again with nothing changed. --careful 1 avoids what a frozen render is suspected of.
+the last finished one when it is started again with nothing changed.
 --sample makes no video: for about that many seconds it times frames of the project's own scenes, for backend/app/estimate.py.
 --portrait makes pictures of one cast member (props is {"character": ...}), named after --out: out.png gives out-full.png and out-face.png.
 """
@@ -17,6 +17,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 import bpy
@@ -54,9 +55,6 @@ def _gpu() -> bool:
         prefs.refresh_devices()
         found = [d for d in prefs.devices if d.type == kind]
         if found:
-            if arg("careful") and hasattr(prefs, "kernel_optimization_level"):
-                # Cycles swaps in faster programs while it renders, and has been seen waiting for one for ever.
-                prefs.kernel_optimization_level = "OFF"
             for d in prefs.devices:
                 d.use = d.type == kind
             return True
@@ -126,10 +124,12 @@ def write_video(scene, out: str, on_frame) -> None:
     bpy.app.handlers.render_post.clear()
 
 
-def time_frames(scene, frames: list[int], section: int, build: float, qualities) -> None:
+def time_frames(scene, frames: list[int], section: int, build: float, qualities, traced=lambda: None) -> None:
     """How long these frames take at each quality. The first is made twice and counted once: it also loads the scene into the renderer."""
     for quality in qualities:
         setup_render(scene, False, quality)
+        if QUALITY[quality][2]:
+            traced()  # what a film does before it films a scene
         took = []
         for f in [frames[0], *frames]:
             start = time.monotonic()
@@ -158,7 +158,9 @@ def sample(props: dict, budget: float, drawn: bool) -> None:
         assets.place(filmplan.pick_location(film.scene_for(i), film.seed + 101 * i)["id"])  # a download is not render time
         start = time.monotonic()
         film.build(k)
-        time_frames(film.scene, [int(a + (b - a) * x) for x in (0.3, 0.75)], i, time.monotonic() - start, qualities)
+        frames = [int(a + (b - a) * x) for x in (0.3, 0.75)]
+        with tempfile.TemporaryDirectory() as folder:
+            time_frames(film.scene, frames, i, time.monotonic() - start, qualities, lambda: film.grade.words_first(folder, frames[0], frames[1] + 1, max(1, frames[1] - frames[0])))
         spent = time.monotonic() - began
         emit({"type": "stage", "stage": "rendering", "progress": min(0.99, max(spent / budget, (n + 1) / len(order)))})
         if spent * (n + 2) / (n + 1) > budget:  # no time for another
@@ -223,6 +225,13 @@ class Kept:
     def path(self, a: int) -> str:
         return os.path.join(self.folder, f"{a:07d}.mp4")
 
+    def words(self) -> str:
+        """An empty folder for the words of the scene being filmed."""
+        folder = os.path.join(self.folder, "words")
+        shutil.rmtree(folder, ignore_errors=True)
+        os.makedirs(folder)
+        return folder
+
     def count(self, stretches: list[tuple[int, int, int]]) -> None:
         self.starts = [a for _, a, _ in stretches]
         self.done = sum(b - a for _, a, b in stretches if os.path.exists(self.path(a)))
@@ -285,6 +294,8 @@ def render_film(props: dict, out: str, seconds: float | None, still: float | Non
             film.build(k, lambda p, a=a, first=ready is None: emit({"type": "stage", "stage": "bundling" if first else "rendering", "progress": at(a)}))
             setup_render(film.scene, seconds is not None, quality)
             ready = k
+            if QUALITY.get(quality, QUALITY["standard"])[2]:
+                film.grade.words_first(kept.words(), a, max(end for part, _, end in stretches if part == k))
         kept.shoot(film.scene, a, b, lambda f: emit({"type": "stage", "stage": "rendering", "progress": at(f + 1), "frame": f + 1 - lo}))
     emit({"type": "stage", "stage": "encoding", "progress": 1 - ENCODE_SHARE})
     silent = out + ".silent.mp4"
