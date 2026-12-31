@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from app import estimate, jobs, pictures
-from app.models import AnalysisData, Lyrics, Project, RealismStatus, RenderStatus, Storyboard, StylePlan
+from app.models import AnalysisData, CastPicture, Character, Lyrics, Project, RealismStatus, RenderStatus, Storyboard, StylePlan
 
 VIDEO_DIR = Path(__file__).resolve().parents[2] / "video"
 BLENDER_DIR = Path(__file__).resolve().parents[2] / "blender"
@@ -267,13 +267,58 @@ def still(out_dir: Path, props: dict, at: float, run: Callable = subprocess.run)
         props_path.write_text(json.dumps(props))
         done = run([*render_command(props_path, out, None, "blender"), "--still", f"{at:.3f}"], cwd=BLENDER_DIR, capture_output=True, text=True, timeout=STILL_TIMEOUT_S)
         if not out.exists():
-            errors = [e["message"] for e in _events(done.stdout) if e.get("type") == "error"]
-            raise RuntimeError(errors[0] if errors else "Blender made no picture")
+            raise RuntimeError(_why(done.stdout))
         return out.read_bytes()
     finally:
         props_path.unlink(missing_ok=True)
         out.unlink(missing_ok=True)
         _still_lock.release()
+
+
+VIEWS = ("full", "face")
+
+
+def _why(stdout: str) -> str:
+    errors = [e["message"] for e in _events(stdout) if e.get("type") == "error"]
+    return errors[0] if errors else "Blender made no picture"
+
+
+def picture_cast(folder: Path, character: Character, run: Callable = subprocess.run) -> CastPicture:
+    """Pictures of one cast member as a film shows them, kept with what they were made from. One at a time, and none during a render."""
+    if not realism_status().ready:
+        raise RuntimeError("the realistic people have not been downloaded yet; get them in Video settings")
+    if jobs.any_active() or not _still_lock.acquire(blocking=False):
+        raise RenderBusy("something else is being rendered; try again when it has finished")
+    props_path, out = folder / f".props-{character.id}.json", folder / f".{character.id}.png"
+    made = {v: folder / f".{character.id}-{v}.png" for v in VIEWS}
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        for p in made.values():
+            p.unlink(missing_ok=True)
+        props_path.write_text(json.dumps({"character": character.model_dump(mode="json")}))
+        done = run([*render_command(props_path, out, None, "blender"), "--portrait", "1"], cwd=BLENDER_DIR, capture_output=True, text=True, timeout=STILL_TIMEOUT_S)
+        if not all(p.exists() for p in made.values()):
+            raise RuntimeError(_why(done.stdout))
+        picture = CastPicture(character=character, made=time.time_ns() // 1_000_000)
+        for v, p in made.items():
+            p.replace(folder / f"{character.id}-{v}.png")
+        (folder / f"{character.id}.json").write_text(picture.model_dump_json())
+        return picture
+    finally:
+        for p in (props_path, *made.values()):
+            p.unlink(missing_ok=True)
+        _still_lock.release()
+
+
+def cast_pictures(folder: Path) -> list[CastPicture]:
+    """The pictures made so far. One that can't be read (from another version of the app) counts as not made."""
+    out = []
+    for p in sorted(folder.glob("[!.]*.json")):
+        try:
+            out.append(CastPicture.model_validate_json(p.read_text()))
+        except ValueError:
+            continue
+    return out
 
 
 def _events(text: str) -> list[dict]:

@@ -281,3 +281,44 @@ def test_a_closed_finger_goes_round_the_handle_and_not_through_it():
         assert np.linalg.norm(steps - centre, axis=1).min() > 0.0195
         at = at + length * d
     assert heading[-1][0] < 0  # and comes back toward the palm
+
+
+PERSON = {"id": "char_1", "name": "Ana", "facial_hair": "stubble", "colors": {"body": "#e0b090", "hair": "#2a1a14", "top": "#3b6ea8", "bottom": "#222a44", "accent": "#f1c40f"}}
+
+
+def test_a_cast_member_is_filmed_alone_and_the_pictures_are_kept(api, monkeypatch, tmp_path):
+    client, pid, tmp = api
+    (tmp_path / "pack").mkdir()
+    (tmp_path / "pack" / "core.json").write_text("{}")
+    monkeypatch.setenv("MUSIC_VIDEO_MAKER_ASSETS", str(tmp_path / "pack"))
+    seen = {}
+
+    def blender(cmd, **kw):
+        out = Path(cmd[cmd.index("--out") + 1])
+        seen.update(json.loads(Path(cmd[cmd.index("--props") + 1]).read_text()), portrait="--portrait" in cmd)
+        for view in render.VIEWS:
+            (out.parent / f"{out.stem}-{view}.png").write_bytes(view.encode())
+        return SimpleNamespace(stdout="")
+
+    assert client.get(f"/projects/{pid}/cast/pictures").json() == []
+    assert client.get(f"/projects/{pid}/cast/char_1/face.png").status_code == 404
+    monkeypatch.setattr(render.picture_cast, "__defaults__", (blender,))
+    made = client.post(f"/projects/{pid}/cast/picture", json=PERSON).json()
+    assert seen["portrait"] and seen["character"]["facial_hair"] == "stubble"  # what was sent, though nothing was saved
+    assert client.get(f"/projects/{pid}/cast/pictures").json() == [made] and made["character"]["name"] == "Ana"
+    assert client.get(f"/projects/{pid}/cast/char_1/face.png").content == b"face"
+    assert sorted(p.name for p in (tmp / "projects" / pid / "out" / "cast").iterdir()) == ["char_1-face.png", "char_1-full.png", "char_1.json"]
+
+    # One that fails says why and leaves the earlier pictures alone.
+    monkeypatch.setattr(render.picture_cast, "__defaults__", (lambda cmd, **kw: SimpleNamespace(stdout='{"type": "error", "message": "no hair"}'),))
+    assert client.post(f"/projects/{pid}/cast/picture", json=PERSON).json()["detail"] == "no hair"
+    assert client.get(f"/projects/{pid}/cast/char_1/full.png").content == b"full"
+    monkeypatch.setattr(jobs, "_busy_checks", [lambda: True])
+    assert client.post(f"/projects/{pid}/cast/picture", json=PERSON).status_code == 409
+
+
+def test_cast_pictures_need_the_realistic_people_and_a_proper_id(api, monkeypatch, tmp_path):
+    client, pid, _ = api
+    monkeypatch.setenv("MUSIC_VIDEO_MAKER_ASSETS", str(tmp_path / "nothing"))
+    assert "downloaded" in client.post(f"/projects/{pid}/cast/picture", json=PERSON).json()["detail"]
+    assert client.post(f"/projects/{pid}/cast/picture", json={**PERSON, "id": "../x"}).status_code == 422

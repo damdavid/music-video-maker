@@ -1,10 +1,11 @@
 """Renders the project to MP4 with Blender and reports progress as JSON lines on stdout, like video/render.mjs.
 
-Run: blender -b --factory-startup --python blender/render.py -- --props props.json --out video.mp4 [--seconds N] [--still T] [--sample SECONDS]
+Run: blender -b --factory-startup --python blender/render.py -- --props props.json --out video.mp4 [--seconds N] [--still T] [--sample SECONDS] [--portrait 1]
 
 With the realism pack installed (blender/fetch_assets.py) each section is built and rendered on its own and the pieces are
 joined; without it, or with MVM_STYLE=drawn, the simpler drawn world of mvm/scene.py is rendered in one go.
 --sample makes no video: for about that many seconds it times frames of the project's own scenes, for backend/app/estimate.py.
+--portrait makes pictures of one cast member (props is {"character": ...}), named after --out: out.png gives out-full.png and out-face.png.
 """
 
 import json
@@ -233,6 +234,21 @@ def render_drawn(props: dict, out: str, seconds: float | None, still: float | No
     return size
 
 
+def portrait(props: dict, out: str) -> None:
+    if not assets.ready():
+        raise RuntimeError("the realistic people have not been downloaded yet")
+    from mvm import portrait as studio
+
+    assets.fetch_extras()
+    scene, who = studio.build(props["character"])
+    setup_render(scene, False, "standard")  # film quality can spend minutes compiling before its first picture
+    scene.render.use_motion_blur = False
+    stem, ext = os.path.splitext(out)
+    for view in studio.SIZES:
+        studio.aim(scene, who, view)
+        write_still(scene, studio.FRAME, f"{stem}-{view}{ext}")
+
+
 def main() -> None:
     props_path, out = arg("props"), arg("out")
     seconds = float(arg("seconds")) if arg("seconds") else None
@@ -243,6 +259,10 @@ def main() -> None:
         props = json.load(f)
     emit({"type": "stage", "stage": "bundling", "progress": 0})
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    if arg("portrait"):
+        portrait(props, out)
+        emit({"type": "done"})
+        return
     drawn = os.environ.get("MVM_STYLE") == "drawn" or not assets.ready()
     if arg("sample"):
         sample(props, float(arg("sample")), drawn)

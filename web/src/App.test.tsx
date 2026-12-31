@@ -354,3 +354,31 @@ test("a cast member can be given stubble, square glasses and an outfit in its pi
   await settle(1000);
   expect((saved("storyboard").at(-1)!.body as typeof board).cast[0]).toMatchObject({ facial_hair: "stubble", outfit: "BoM-robe", accessories: ["rectangular_glasses"], colors: { top: "#8d8455", accent: "#c98a3c" } });
 });
+
+test("each cast member has a sketch that follows the settings, and a real picture that says when it is out of date", async () => {
+  await click("Night Drive");
+  await click("Cast");
+  const sketch = () => document.querySelector(".cast-sketch")!.innerHTML;
+  const before = sketch();
+  answers["POST /api/projects/p1/cast/picture"] = { character: { ...board.cast[0], facial_hair: "none", accessories: [], svg: null }, made: 5 };
+  await click("See this person");
+  const picture = () => document.querySelector<HTMLImageElement>(".cast-look a img")!;
+  expect(calls.at(-1)!.body).toMatchObject({ id: "hero", name: "Ana" });
+  expect(picture().getAttribute("src")).toBe("/api/projects/p1/cast/hero/full.png?v=5");
+  expect(host.textContent).toContain("As they look in the film");
+  await change(field("Hat"), "cowboy");
+  expect(sketch()).not.toBe(before);
+  expect(host.textContent).toContain("Changed since this picture was made");
+  await change(field("Hat"), "none");
+  expect(host.textContent).not.toContain("Changed since");
+});
+
+test("a picture that can't be made says why", async () => {
+  await click("Night Drive");
+  await click("Cast");
+  const real = globalThis.fetch;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => (init.method === "POST" ? new Response('{"detail":"something else is being rendered"}', { status: 409 }) : real(url, init)));
+  await click("See this person");
+  expect(host.textContent).toContain("something else is being rendered");
+  expect(button("See this person").hasAttribute("disabled")).toBe(false);
+});

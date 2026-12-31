@@ -53,6 +53,20 @@ def pan(frm: np.ndarray, to: np.ndarray) -> np.ndarray:
     return np.unwrap(e, axis=0)
 
 
+def cast_member(name: str, ch: dict, worn: dict | None = None, seated: bool = False) -> Human:
+    """A person of the cast, in what they wear in this scene. What was left to natural variation follows from their id, so it never changes."""
+    worn = worn or {}
+    hair, outfit = ch.get("hair") or "short", worn.get("outfit") or ch.get("outfit") or "tee"
+    gender = ch.get("gender") or infer_gender(hair, ch.get("outfit") or "tee")
+    hat = ch.get("hat") if worn.get("hat") is None else (None if worn["hat"] == "none" else worn["hat"])
+    accessories = ch.get("accessories") or [] if worn.get("accessories") is None else worn["accessories"]
+    return Human(
+        name, ch.get("colors") or DEFAULT_COLORS, hair, outfit, gender, HEIGHT[gender] * (ch.get("build") or 1.0), hat=hat, accessories=accessories,
+        age=ch.get("age") or "young", seed=zlib.crc32(ch["id"].encode()), face=ch.get("face"), seated=seated, weight=ch.get("weight"), muscle=ch.get("muscle"),
+        ancestry=ch.get("ancestry"), eye_color=ch.get("eye_color"), freckles=ch.get("freckles"), makeup=ch.get("makeup"), facial_hair=ch.get("facial_hair"),
+    )
+
+
 class Film:
     def __init__(self, props: dict, seconds: float | None):
         self.props = props
@@ -174,12 +188,7 @@ class Film:
         for j, c in enumerate(members):
             ch = self.cast[c["character_id"]]
             worn = c.get("wear") or {}
-            hair, outfit = ch.get("hair") or "short", worn.get("outfit") or ch.get("outfit") or "tee"
-            gender = ch.get("gender") or infer_gender(hair, ch.get("outfit") or "tee")
-            hat = ch.get("hat") if worn.get("hat") is None else (None if worn["hat"] == "none" else worn["hat"])
-            accessories = ch.get("accessories") or [] if worn.get("accessories") is None else worn["accessories"]
-            h = HEIGHT[gender] * (ch.get("build") or 1.0)
-            who = Human(f"p{j}", ch.get("colors") or DEFAULT_COLORS, hair, outfit, gender, h, hat=hat, accessories=accessories, age=ch.get("age") or "young", seed=zlib.crc32(c["character_id"].encode()), face=ch.get("face"), seated=c.get("action") == "sit", weight=ch.get("weight"), muscle=ch.get("muscle"), ancestry=ch.get("ancestry"), eye_color=ch.get("eye_color"), freckles=ch.get("freckles"), makeup=ch.get("makeup"), facial_hair=ch.get("facial_hair"))
+            who = cast_member(f"p{j}", ch, worn, c.get("action") == "sit")
             action = c.get("action", "idle")
             sign = 1.0 if (c.get("facing") or "right") == "right" else -1.0
             target = c.get("looks_at")
@@ -194,7 +203,7 @@ class Film:
                 yaw = 8.0 * sign
             else:
                 yaw = 28.0 * sign
-            out.append(dict(who=who, c=c, j=j, action=action, yaw=math.radians(yaw), x=spots[j], y=0.35 * j, pair=pair, h=h))
+            out.append(dict(who=who, c=c, j=j, action=action, yaw=math.radians(yaw), x=spots[j], y=0.35 * j, pair=pair, h=who.h))
         for o in out:  # touching people stand together: face to face, or side by side facing the same way
             pair = o["pair"]
             if pair and pair.role == "a":

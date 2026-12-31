@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import type { Character, CustomObject, Lyrics, Section } from "../../shared/types";
 import { type Board, MAX_CAST, directionMoved, nextId } from "./board";
 import { placeById, placePicture } from "./locations";
+import { CastLook, type Pictures } from "./CastPictures";
 import { Select } from "./Select";
 import { Tabs } from "./Tabs";
 import { fmtClock, fmtRange } from "./time";
@@ -18,6 +19,8 @@ type Props = {
   onShowScenes: () => void;
   hasKey: boolean;
   onAddKey: () => void;
+  projectId: string;
+  pictures: Pictures;
   selected: number;
   onSelect: (i: number) => void;
   onShow: (seconds: number) => void;
@@ -78,7 +81,7 @@ export function StoryPanel(props: Props) {
       )}
       <Tabs label="Story" value={shown} tabs={tabs} onChange={setTab} />
       {shown === "scenes" && <Scenes {...props} />}
-      {shown === "cast" && <Cast board={board} filmed={filmed} hasKey={hasKey} onAddKey={props.onAddKey} />}
+      {shown === "cast" && <Cast projectId={props.projectId} pictures={props.pictures} board={board} filmed={filmed} hasKey={hasKey} onAddKey={props.onAddKey} />}
       {shown === "objects" && <Objects board={board} />}
       {shown === "lines" && <Lines {...props} />}
     </>
@@ -118,7 +121,7 @@ function Scenes({ board, sections, directions, filmed, selected, onSelect }: Pro
   );
 }
 
-function Cast({ board, filmed, hasKey, onAddKey }: { board: Board; filmed: boolean; hasKey: boolean; onAddKey: () => void }) {
+function Cast({ projectId, pictures, board, filmed, hasKey, onAddKey }: { projectId: string; pictures: Pictures; board: Board; filmed: boolean; hasKey: boolean; onAddKey: () => void }) {
   const { cast, working } = board;
   const photo = useRef<HTMLInputElement>(null);
   return (
@@ -134,6 +137,7 @@ function Cast({ board, filmed, hasKey, onAddKey }: { board: Board; filmed: boole
                 <input className="grow title-input" aria-label="Name" value={c.name ?? ""} placeholder="Name" onChange={(e) => set({ name: e.target.value })} />
                 <button className="btn btn-ghost btn-small" onClick={() => board.removeCharacter(c.id)}>Remove</button>
               </div>
+              {!filmed && c.svg && board.board?.illustration === "freeform" ? <img className="cast-sketch" src={svgSrc(c.svg)} alt={`Drawing of ${c.name || "this character"}`} /> : <CastLook projectId={projectId} character={c} pictures={filmed ? pictures : null} />}
               {c.description && <p className="hint">{c.description}</p>}
               <label className="hint" title="Plan again writes a new cast, but leaves this character as they are"><input type="checkbox" checked={c.keep ?? false} onChange={(e) => set({ keep: e.target.checked })} /> Keep when planning again</label>
               <div className="fields">
